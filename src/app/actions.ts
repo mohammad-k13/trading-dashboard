@@ -323,3 +323,11 @@ export async function importCsvAction(input: { mode: "paper" | "live"; kind: (ty
     return { ok: false as const, error: e instanceof Error ? e.message : "خطا در ورود داده" };
   }
 }
+
+/** Deletes every order, fill, trade, journal entry, activity and equity snapshot (both modes). Settings are kept. */
+export async function wipeDataAction(confirmText: string): Promise<ActionResult> {
+  if (confirmText.trim() !== "حذف") return { ok: false, error: "برای تأیید، کلمه‌ی «حذف» را بنویس" };
+  await db.execute(sql`truncate ${journal}, ${fills}, ${trades}, ${activities}, ${orders}, equity_snapshots restart identity cascade`);
+  refresh();
+  return { ok: true, message: "همه‌ی داده‌ها پاک شد" };
+}

@@ -2,7 +2,7 @@
 import { Copy, KeyRound } from "lucide-react";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
-import { changePasswordAction, rotateIngestTokenAction, saveSettingsAction } from "@/app/actions";
+import { changePasswordAction, rotateIngestTokenAction, saveSettingsAction, wipeDataAction } from "@/app/actions";
 import { Money } from "@/components/money";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -131,6 +131,35 @@ export function IngestTokenCard({ rotated }: { rotated: boolean }) {
             if (r.ok && r.data) setToken(r.data.token); else if (!r.ok) toast.error(r.error);
           });
         }}><KeyRound />تعویض توکن</Button>
+      </CardContent>
+    </Card>
+  );
+}
+
+export function DangerZone() {
+  const [text, setText] = useState("");
+  const [pending, start] = useTransition();
+  return (
+    <Card className="border-loss/40">
+      <CardHeader>
+        <div>
+          <CardTitle className="text-loss">پاک کردن همه‌ی داده‌ها</CardTitle>
+          <CardDescription>همه‌ی سفارش‌ها، اجراها، معاملات، ژورنال، فعالیت‌ها و اسنپ‌شات‌ها (آزمایشی و واقعی) حذف می‌شوند؛ تنظیمات می‌ماند. برای حذف داده‌ی نمونه قبل از شروع کار واقعی. قبلش از صفحه‌ی «ورود و خروج داده» خروجی بگیر.</CardDescription>
+        </div>
+      </CardHeader>
+      <CardContent>
+        <form className="grid gap-3" onSubmit={(e) => {
+          e.preventDefault();
+          start(async () => {
+            const r = await wipeDataAction(text);
+            if (r.ok) { toast.success(r.message ?? "انجام شد"); setText(""); } else toast.error(r.error);
+          });
+        }}>
+          <Field label="برای تأیید بنویس: حذف" htmlFor="wipe-confirm">
+            <Input id="wipe-confirm" value={text} onChange={(e) => setText(e.target.value)} autoComplete="off" />
+          </Field>
+          <Button type="submit" variant="destructive" disabled={pending || text.trim() !== "حذف"}>پاک کردن همه‌ی داده‌ها</Button>
+        </form>
       </CardContent>
     </Card>
   );

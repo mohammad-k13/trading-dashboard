@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { PageHeader } from "@/components/common";
 import { ppmToPct } from "@/lib/money";
 import { getSettings } from "@/lib/queries";
-import { IngestTokenCard, PasswordCard, SettingsForm } from "./forms";
+import { DangerZone, IngestTokenCard, PasswordCard, SettingsForm } from "./forms";
 
 export const metadata: Metadata = { title: "تنظیمات" };
 
@@ -26,6 +26,7 @@ export default async function SettingsPage() {
         <div className="grid content-start gap-4">
           <PasswordCard usingEnv={!s.passwordHash} />
           <IngestTokenCard rotated={!!s.ingestTokenHash} />
+          <DangerZone />
         </div>
       </div>
     </>
