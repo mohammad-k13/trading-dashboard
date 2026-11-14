@@ -1,0 +1,96 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --background: oklch(0.985 0.002 250);
+  --foreground: oklch(0.22 0.015 255);
+  --card: oklch(1 0 0);
+  --card-foreground: var(--foreground);
+  --muted: oklch(0.955 0.004 250);
+  --muted-foreground: oklch(0.47 0.015 255);
+  --border: oklch(0.91 0.005 250);
+  --input: oklch(0.88 0.006 250);
+  --primary: oklch(0.47 0.09 200);
+  --primary-foreground: oklch(0.99 0 0);
+  --accent: oklch(0.95 0.025 200);
+  --accent-foreground: oklch(0.32 0.07 200);
+  --ring: oklch(0.55 0.1 200);
+  --profit: #0f8a4b;
+  --profit-soft: color-mix(in oklab, #0f8a4b 12%, transparent);
+  --loss: #c62f2f;
+  --loss-soft: color-mix(in oklab, #c62f2f 11%, transparent);
+  --warn: oklch(0.6 0.13 70);
+  --warn-soft: color-mix(in oklab, oklch(0.75 0.15 75) 18%, transparent);
+  --chart-grid: oklch(0.92 0.004 250);
+  --radius: 0.75rem;
+}
+
+.dark {
+  --background: oklch(0.17 0.01 255);
+  --foreground: oklch(0.94 0.005 250);
+  --card: oklch(0.205 0.012 255);
+  --card-foreground: var(--foreground);
+  --muted: oklch(0.25 0.012 255);
+  --muted-foreground: oklch(0.7 0.012 250);
+  --border: oklch(0.29 0.012 255);
+  --input: oklch(0.33 0.012 255);
+  --primary: oklch(0.72 0.1 195);
+  --primary-foreground: oklch(0.17 0.02 220);
+  --accent: oklch(0.28 0.035 200);
+  --accent-foreground: oklch(0.88 0.06 195);
+  --ring: oklch(0.7 0.1 195);
+  --profit: #3ccf86;
+  --profit-soft: color-mix(in oklab, #3ccf86 15%, transparent);
+  --loss: #ff6b6b;
+  --loss-soft: color-mix(in oklab, #ff6b6b 14%, transparent);
+  --warn: oklch(0.8 0.13 80);
+  --warn-soft: color-mix(in oklab, oklch(0.8 0.13 80) 15%, transparent);
+  --chart-grid: oklch(0.28 0.01 255);
+}
+
+@theme inline {
+  --font-sans: var(--font-vazirmatn), ui-sans-serif, system-ui, sans-serif;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-ring: var(--ring);
+  --color-profit: var(--profit);
+  --color-profit-soft: var(--profit-soft);
+  --color-loss: var(--loss);
+  --color-loss-soft: var(--loss-soft);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --radius-lg: var(--radius);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-sm: calc(var(--radius) - 4px);
+}
+
+@layer base {
+  * { border-color: var(--border); }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    background: var(--background);
+    color: var(--foreground);
+    font-feature-settings: "ss01";
+    -webkit-font-smoothing: antialiased;
+  }
+  .num, td, input[inputmode="decimal"], input[inputmode="numeric"] { font-variant-numeric: tabular-nums; }
+  :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+  }
+}
+
+.recharts-wrapper text { font-family: var(--font-vazirmatn), sans-serif; }
+.recharts-cartesian-grid line { stroke: var(--chart-grid); }
+.recharts-tooltip-wrapper { outline: none; }
