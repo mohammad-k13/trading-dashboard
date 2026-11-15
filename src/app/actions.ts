@@ -15,6 +15,7 @@ import { feesOf, getAccountValue, getOrderDetail, getSettings, openQtyFor, today
 import { evaluateOrder } from "@/lib/risk";
 import { SESSION_COOKIE, SESSION_TTL_SECONDS, signSession } from "@/lib/session";
 import { fmtPrice } from "@/lib/format";
+import { DEMO_MESSAGE, isDemo } from "@/lib/demo";
 
 export type ActionResult<T = undefined> = { ok: true; data?: T; message?: string } | { ok: false; error: string };
 
@@ -25,6 +26,7 @@ function refresh() {
 // ---------- auth ----------
 
 export async function loginAction(_: unknown, form: FormData): Promise<{ error?: string }> {
+  if (isDemo()) redirect("/");
   const password = String(form.get("password") ?? "");
   const next = String(form.get("next") ?? "/");
   const s = await getSettings().catch(() => null);
@@ -95,6 +97,7 @@ export async function evaluateOrderAction(input: OrderInput) {
 }
 
 export async function createOrderAction(input: OrderInput): Promise<ActionResult<{ id: number; verdict: "PASS" | "BLOCK" }>> {
+  if (isDemo()) return { ok: false as const, error: DEMO_MESSAGE };
   const parsed = orderSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "ورودی نامعتبر" };
   const o = parsed.data;
@@ -137,6 +140,7 @@ const fillSchema = z.object({
 });
 
 export async function fillOrderAction(input: z.input<typeof fillSchema>): Promise<ActionResult> {
+  if (isDemo()) return { ok: false as const, error: DEMO_MESSAGE };
   const parsed = fillSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "ورودی نامعتبر" };
   const f = parsed.data;
@@ -166,6 +170,7 @@ const closeSchema = z.object({
 
 /** Closes (part of) an open long from a filled buy order: sell order + fill + trade + activity. */
 export async function closeTradeAction(input: z.input<typeof closeSchema>): Promise<ActionResult<{ tradeId: number }>> {
+  if (isDemo()) return { ok: false as const, error: DEMO_MESSAGE };
   const parsed = closeSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "ورودی نامعتبر" };
   const c = parsed.data;
@@ -200,6 +205,7 @@ export async function closeTradeAction(input: z.input<typeof closeSchema>): Prom
 }
 
 export async function cancelOrderAction(orderId: number): Promise<ActionResult> {
+  if (isDemo()) return { ok: false as const, error: DEMO_MESSAGE };
   const [o] = await db.update(orders).set({ status: "cancelled" }).where(and(eq(orders.id, orderId), sql`${orders.status} in ('draft','blocked','approved','sent')`)).returning();
   if (!o) return { ok: false, error: "فقط سفارش‌های اجرانشده قابل لغو هستند" };
   await db.insert(activities).values({ mode: o.mode, type: "note", symbol: o.symbol, title: `سفارش ${o.symbol} لغو شد`, payload: { orderId } });
@@ -208,6 +214,7 @@ export async function cancelOrderAction(orderId: number): Promise<ActionResult> 
 }
 
 export async function markSentAction(orderId: number): Promise<ActionResult> {
+  if (isDemo()) return { ok: false as const, error: DEMO_MESSAGE };
   const [o] = await db.update(orders).set({ status: "sent" }).where(and(eq(orders.id, orderId), sql`${orders.status} in ('draft','approved')`)).returning();
   if (!o) return { ok: false, error: "این سفارش قابل ارسال نیست" };
   await db.insert(activities).values({ mode: o.mode, type: "approval", symbol: o.symbol, title: `سفارش ${o.symbol} به کارگزار ارسال شد`, payload: { orderId } });
@@ -216,6 +223,7 @@ export async function markSentAction(orderId: number): Promise<ActionResult> {
 }
 
 export async function updateNoteAction(orderId: number, note: string): Promise<ActionResult> {
+  if (isDemo()) return { ok: false as const, error: DEMO_MESSAGE };
   await db.update(orders).set({ note: note.trim().slice(0, 2000) || null }).where(eq(orders.id, orderId));
   refresh();
   return { ok: true, message: "یادداشت ذخیره شد" };
@@ -233,6 +241,7 @@ const journalSchema = z.object({
 });
 
 export async function saveJournalAction(input: z.input<typeof journalSchema>): Promise<ActionResult> {
+  if (isDemo()) return { ok: false as const, error: DEMO_MESSAGE };
   const parsed = journalSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "ورودی نامعتبر" };
   const { tradeId, followedPlan, ...j } = parsed.data;
@@ -256,6 +265,7 @@ const settingsSchema = z.object({
 });
 
 export async function saveSettingsAction(input: z.input<typeof settingsSchema>): Promise<ActionResult> {
+  if (isDemo()) return { ok: false as const, error: DEMO_MESSAGE };
   const parsed = settingsSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "ورودی نامعتبر" };
   const v = parsed.data;
@@ -285,6 +295,7 @@ export async function saveSettingsAction(input: z.input<typeof settingsSchema>):
 }
 
 export async function changePasswordAction(input: { current: string; next: string }): Promise<ActionResult> {
+  if (isDemo()) return { ok: false as const, error: DEMO_MESSAGE };
   if (input.next.length < 8) return { ok: false, error: "رمز جدید باید حداقل ۸ کاراکتر باشد" };
   const s = await getSettings();
   if (!verifyPassword(input.current, s.passwordHash ?? process.env.ADMIN_PASSWORD_HASH)) return { ok: false, error: "رمز فعلی اشتباه است" };
@@ -294,6 +305,7 @@ export async function changePasswordAction(input: { current: string; next: strin
 
 /** Generates a new ingest token, stores only its hash, and returns it once. */
 export async function rotateIngestTokenAction(): Promise<ActionResult<{ token: string }>> {
+  if (isDemo()) return { ok: false as const, error: DEMO_MESSAGE };
   const token = `td_${randomToken(24)}`;
   await db.update(settings).set({ ingestTokenHash: sha256(token), updatedAt: new Date() }).where(eq(settings.id, 1));
   await db.insert(activities).values((["paper", "live"] as const).map((mode) => ({ mode, type: "rule_change" as const, title: "توکن ورود داده تعویض شد", payload: {} })));
@@ -310,6 +322,7 @@ const CSV_KINDS = ["orders", "trades", "equity", "activities"] as const;
 
 /** Rows are header-keyed objects; empty cells are dropped so optional fields stay optional. */
 export async function importCsvAction(input: { mode: "paper" | "live"; kind: (typeof CSV_KINDS)[number]; rows: Record<string, string>[] }) {
+  if (isDemo()) return { ok: false as const, error: DEMO_MESSAGE };
   if (!CSV_KINDS.includes(input.kind) || !["paper", "live"].includes(input.mode)) return { ok: false as const, error: "ورودی نامعتبر" };
   if (input.rows.length > 5000) return { ok: false as const, error: "حداکثر ۵۰۰۰ ردیف در هر بار" };
   const { ingest } = await import("@/lib/ingest");
@@ -326,6 +339,7 @@ export async function importCsvAction(input: { mode: "paper" | "live"; kind: (ty
 
 /** Deletes every order, fill, trade, journal entry, activity and equity snapshot (both modes). Settings are kept. */
 export async function wipeDataAction(confirmText: string): Promise<ActionResult> {
+  if (isDemo()) return { ok: false as const, error: DEMO_MESSAGE };
   if (confirmText.trim() !== "حذف") return { ok: false, error: "برای تأیید، کلمه‌ی «حذف» را بنویس" };
   await db.execute(sql`truncate ${journal}, ${fills}, ${trades}, ${activities}, ${orders}, equity_snapshots restart identity cascade`);
   refresh();

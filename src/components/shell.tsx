@@ -161,7 +161,7 @@ function ThemeToggle() {
   );
 }
 
-export function Header({ mode }: { mode: ModeFilter }) {
+export function Header({ mode, demo = false }: { mode: ModeFilter; demo?: boolean }) {
   const [open, setOpen] = useState(false);
   return (
     <header className="sticky top-0 z-30 border-b bg-background/85 backdrop-blur">
@@ -181,6 +181,11 @@ export function Header({ mode }: { mode: ModeFilter }) {
           <ThemeToggle />
         </div>
       </div>
+      {demo ? (
+        <p className="border-t bg-accent px-4 py-1.5 text-center text-xs text-accent-foreground md:px-6" role="status" data-testid="demo-banner">
+          نسخه‌ی نمایشی با <b>داده‌های ساختگی</b> (نه نتایج معاملاتی واقعی)؛ فقط‌خواندنی. کد: <bdi dir="ltr" className="font-medium">github.com/mohammad-k13/trading-dashboard</bdi>
+        </p>
+      ) : null}
       {mode === "all" ? (
         <p className="border-t bg-warn-soft px-4 py-1.5 text-center text-xs text-warn md:px-6" role="status">
           داده‌های آزمایشی و واقعی با هم نمایش داده می‌شوند. برای سرمایه و منحنی سرمایه از معاملات استفاده می‌شود.

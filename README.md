@@ -102,6 +102,14 @@ npm run dev
    Optionally load the demo data with `DATABASE_URL=<neon url> npm run db:seed`.
 5. Deploy. Check it with `GET /api/health`, which returns `{ "ok": true, "db": true }`.
 
+### Demo mode (public showcase)
+Set `DEMO_MODE=1` on a **separate** deployment with its own database to get a public, read-only copy:
+no login, every write refused server-side, `/api/ingest` and `/api/export` closed, and a banner saying the
+data is synthetic. Also set `SEED_DEMO=1` there so the first build loads the sample data into the empty
+database. Never enable it on the deployment that holds your real data.
+
+`SEED_DEMO` is `0` (or unset) on a real-account deployment, so a build never loads sample data.
+
 ### Money math
 All money math runs on the server in integer Rial. Fees are stored as parts per million
 (3712 = 0.3712%). Toman values are Rial ÷ 10, rounded only when stored. R uses the planned net loss
