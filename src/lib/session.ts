@@ -10,20 +10,22 @@ function key() {
   return new TextEncoder().encode(secret);
 }
 
-export async function signSession(): Promise<string> {
-  return new SignJWT({ sub: "admin" })
+export async function signSession(id = 1, revision = 1): Promise<string> {
+  return new SignJWT({ sub: String(id), revision })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
     .setExpirationTime(`${SESSION_TTL_SECONDS}s`)
     .sign(key());
 }
 
-export async function verifySession(token: string | undefined): Promise<boolean> {
+export async function identity(token: string | undefined) {
   if (!token) return false;
   try {
     const { payload } = await jwtVerify(token, key(), { algorithms: ["HS256"] });
-    return payload.sub === "admin";
+    return payload.sub && typeof payload.revision === "number" ? {id:Number(payload.sub),revision:payload.revision} : false;
   } catch {
     return false;
   }
 }
+
+export async function verifySession(token: string | undefined) { return !!(await identity(token)); }

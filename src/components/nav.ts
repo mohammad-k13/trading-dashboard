@@ -1,4 +1,4 @@
-import { Activity, BarChart3, BookOpen, LayoutDashboard, ListOrdered, PlusCircle, Settings, Upload } from "lucide-react";
+import { Activity, BarChart3, BookOpen, LayoutDashboard, ListOrdered, PlusCircle, Settings, UserRound, Upload } from "lucide-react";
 
 export const NAV = [
   { href: "/", label: "داشبورد", icon: LayoutDashboard, mobile: true },
@@ -8,6 +8,7 @@ export const NAV = [
   { href: "/performance", label: "عملکرد", icon: BarChart3, mobile: true },
   { href: "/journal", label: "ژورنال", icon: BookOpen, mobile: true },
   { href: "/import", label: "ورود و خروج داده", icon: Upload, mobile: false },
+  { href:"/account",label:"حساب و مربی",icon:UserRound,mobile:false },
   { href: "/settings", label: "تنظیمات", icon: Settings, mobile: false },
 ] as const;
 

@@ -1,3 +1,5 @@
+import {cashRial} from "@/lib/queries";
+import {member} from "@/lib/member";
 import { Activity as ActivityIcon, CalendarDays, Gauge, LineChart, ShieldAlert, Sun, Target, Wallet } from "lucide-react";
 import Link from "next/link";
 import { ActivityItem } from "@/components/activity-item";
@@ -42,14 +44,34 @@ export default async function OverviewPage() {
   const equityData: EquityDatum[] = curve.points
     .map((p) => { peak = Math.max(peak, p.equity); return { label: fmtJalali(p.ts), equity: p.equity, peak }; })
     .filter((_, i, a) => i % step === 0 || i === a.length - 1);
+  const cash=await cashRial(s.id)/10;
+  const holdings=new Map<string,number>();
+  for(const p of positions) holdings.set(p.symbol,(holdings.get(p.symbol)??0)+p.qty*p.lastPriceRial/10);
+  const invested=[...holdings.values()].reduce((a,b)=>a+b,0);
   const lastTrades = allTrades.slice(-5).reverse();
 
   return (
     <>
       <PageHeader title="داشبورد" description={`نمای کلی حساب ${mode === "all" ? "(همه‌ی حالت‌ها)" : MODE_LABEL[mode]}`}>
-        <Button asChild><Link href="/orders/new">ثبت سفارش جدید</Link></Button>
+        <Button asChild><Link href="/orders/new">خرید تمرینی</Link></Button>
       </PageHeader>
 
+      {mode==="paper" && <Card className="mb-4">
+        <CardHeader><CardTitle>کیف پول تمرینی · {(await member()).username}</CardTitle><Link className="text-sm text-primary" href="/account">حساب و مربی</Link></CardHeader>
+        <CardContent>
+          <div className="flex flex-wrap gap-8">
+            <div>قدرت خرید<div className="text-xl font-bold text-primary"><Money toman={Math.floor(cash)} /></div></div>
+            <div>ارزش سهام پیش از فروش<div className="text-xl font-bold"><Money toman={Math.round(invested)} /></div></div>
+          </div>
+          <div className="mt-4 grid gap-2 text-sm">
+            {Array.from(holdings,([name,value])=><div key={name} className="grid grid-cols-[6rem_1fr_4rem] items-center gap-3">
+              <b>{name}</b><div className="rounded-full bg-muted"><div className="h-2 rounded-full bg-primary" style={{width:(100*value/invested)+"%"}}/></div>
+              <span dir="ltr">{(value/invested*100).toLocaleString("fa-IR",{maximumFractionDigits:1})}٪</span>
+            </div>)}
+          </div>
+          <p className="text-xs text-muted-foreground mt-2">{invested?"سهم هر نماد از کل سهام بر اساس آخرین قیمت معامله خودت":"با اولین خرید، ترکیب سهام اینجا نمایش داده می‌شود."}</p>
+        </CardContent>
+      </Card>}
       <section aria-label="شاخص‌ها" className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
         <Kpi label="ارزش حساب" icon={Wallet} value={<Money toman={account.value} />} sub={<>سرمایه‌ی اولیه <Money toman={capitalBase} /></>} />
         <Kpi label="بازده کل" icon={LineChart} value={<Pnl pct={totalReturn} />} sub={<Pnl toman={account.value - capitalBase} icon={false} className="font-normal" />} />
@@ -60,17 +82,7 @@ export default async function OverviewPage() {
       </section>
 
       <Card className="mt-4">
-        <CardHeader>
-          <CardTitle>منحنی سرمایه</CardTitle>
-          <span className="text-xs text-muted-foreground">{curve.source === "snapshots" ? "از اسنپ‌شات‌های روزانه" : "از سود و زیان معاملات بسته‌شده"}، ناحیه‌ی قرمز: افت از سقف</span>
-        </CardHeader>
-        <CardContent>
-          {equityData.length > 1 ? <EquityChart data={equityData} startCapital={capitalBase} /> : <EmptyState icon={LineChart} title="هنوز داده‌ای برای منحنی سرمایه نیست" description="با بستن اولین معامله، منحنی سرمایه ساخته می‌شود." href="/orders/new" cta="ثبت سفارش" />}
-        </CardContent>
-      </Card>
-
-      <Card className="mt-4">
-        <CardHeader><CardTitle>پوزیشن‌های باز</CardTitle><span className="text-xs text-muted-foreground">سود/زیان باز با آخرین قیمت ثبت‌شده و بعد از کارمزد</span></CardHeader>
+        <CardHeader><CardTitle>دارایی‌های من</CardTitle><span className="text-xs text-muted-foreground">قیمت آخرین معامله خودت، بدون اتصال به بازار • برای فروش روی نماد بزن</span></CardHeader>
         <CardContent className="px-0">
           {positions.length ? (
             <div className="overflow-x-auto">
@@ -106,6 +118,17 @@ export default async function OverviewPage() {
           )}
         </CardContent>
       </Card>
+      <Card className="mt-4">
+        <CardHeader>
+          <CardTitle>سرمایه پس از فروش</CardTitle>
+          <span className="text-xs text-muted-foreground">{curve.source === "snapshots" ? "از اسنپ‌شات‌های روزانه" : "از سود و زیان معاملات بسته‌شده"}، ناحیه‌ی قرمز: افت از سقف</span>
+        </CardHeader>
+        <CardContent>
+          {equityData.length > 1 ? <EquityChart data={equityData} startCapital={capitalBase} /> : <EmptyState icon={LineChart} title="هنوز داده‌ای برای سرمایه پس از فروش نیست" description="با بستن اولین معامله، سرمایه پس از فروش ساخته می‌شود." href="/orders/new" cta="ثبت سفارش" />}
+        </CardContent>
+      </Card>
+
+
 
       <div className="mt-4 grid gap-4 lg:grid-cols-2">
         <Card>

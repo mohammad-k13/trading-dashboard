@@ -1,9 +1,10 @@
+import {uid} from "./member";
 import "server-only";
 import { and, asc, desc, eq, gte, inArray, lt, sql, type SQL } from "drizzle-orm";
 import { db } from "./db";
 import {
   activities,
-  equitySnapshots,
+  type equitySnapshots,
   fills,
   journal,
   orders,
@@ -24,10 +25,11 @@ import type { PerfTrade } from "./perf/metrics";
 import { startOfTehranDay } from "./jalali";
 
 export async function getSettings(): Promise<Settings> {
-  const rows = await db.select().from(settings).where(eq(settings.id, 1));
+  const id=await uid();
+  const rows = await db.select().from(settings).where(eq(settings.id, id));
   if (rows[0]) return rows[0];
-  const [created] = await db.insert(settings).values({ id: 1 }).onConflictDoNothing().returning();
-  return created ?? (await db.select().from(settings).where(eq(settings.id, 1)))[0]!;
+  const [created] = await db.insert(settings).values({ id }).onConflictDoNothing().returning();
+  return created ?? (await db.select().from(settings).where(eq(settings.id, id)))[0]!;
 }
 
 export function feesOf(s: Settings): FeeRates {
@@ -44,7 +46,7 @@ function modeCond<T extends { mode: typeof orders.mode | typeof trades.mode | ty
 export type TradeRow = Trade & { journal: typeof journal.$inferSelect | null };
 
 export async function getTrades(opts: { mode: ModeFilter; from?: Date; to?: Date }): Promise<TradeRow[]> {
-  const conds = [modeCond(trades, opts.mode)];
+  const conds = [eq(trades.owner,await uid()), modeCond(trades, opts.mode)];
   if (opts.from) conds.push(gte(trades.closedAt, opts.from));
   if (opts.to) conds.push(lt(trades.closedAt, opts.to));
   const rows = await db
@@ -92,7 +94,7 @@ export type OrderFilters = {
 };
 
 export async function getOrders(f: OrderFilters): Promise<Order[]> {
-  const conds = [modeCond(orders, f.mode)];
+  const conds = [eq(orders.owner,await uid()), modeCond(orders, f.mode)];
   if (f.status?.length) conds.push(inArray(orders.status, f.status));
   if (f.source?.length) conds.push(inArray(orders.source, f.source));
   if (f.symbol) conds.push(sql`${orders.symbol} ilike ${"%" + f.symbol + "%"}`);
@@ -101,12 +103,12 @@ export async function getOrders(f: OrderFilters): Promise<Order[]> {
   return db.select().from(orders).where(and(...conds)).orderBy(desc(orders.createdAt)).limit(1000);
 }
 
-export async function getOrderDetail(id: number) {
-  const [order] = await db.select().from(orders).where(eq(orders.id, id));
+export async function getOrderDetail(id: number, client: Pick<typeof db,"select"> = db, owner?:number) {
+  const [order] = await client.select().from(orders).where(and(eq(orders.owner,owner??await uid()),eq(orders.id, id)));
   if (!order) return null;
   const [orderFills, closes] = await Promise.all([
-    db.select().from(fills).where(eq(fills.orderId, id)).orderBy(asc(fills.filledAt)),
-    db.select().from(trades).where(eq(trades.entryOrderId, id)).orderBy(asc(trades.closedAt)),
+    client.select().from(fills).where(eq(fills.orderId, id)).orderBy(asc(fills.filledAt)),
+    client.select().from(trades).where(eq(trades.entryOrderId, id)).orderBy(asc(trades.closedAt)),
   ]);
   const filledQty = orderFills.reduce((a, f) => a + f.qty, 0);
   const closedQty = closes.reduce((a, t) => a + t.qty, 0);
@@ -115,7 +117,7 @@ export async function getOrderDetail(id: number) {
 export type OrderDetail = NonNullable<Awaited<ReturnType<typeof getOrderDetail>>>;
 
 export async function getActivities(opts: { mode: ModeFilter; from?: Date; to?: Date; types?: ActivityType[]; symbol?: string; limit?: number }): Promise<Activity[]> {
-  const conds = [modeCond(activities, opts.mode)];
+  const conds = [eq(activities.owner,await uid()), modeCond(activities, opts.mode)];
   if (opts.from) conds.push(gte(activities.ts, opts.from));
   if (opts.to) conds.push(lt(activities.ts, opts.to));
   if (opts.types?.length) conds.push(inArray(activities.type, opts.types));
@@ -151,14 +153,14 @@ export async function getOpenPositions(mode: ModeFilter, fees: FeeRates): Promis
       closedQty: sql<number>`coalesce((select sum(t.qty) from trades t where t.entry_order_id = "orders"."id"), 0)::int`,
     })
     .from(orders)
-    .where(and(modeCond(orders, mode), eq(orders.side, "buy"), inArray(orders.status, ["filled", "partially_filled"])));
+    .where(and(eq(orders.owner,await uid()),modeCond(orders, mode), eq(orders.side, "buy"), inArray(orders.status, ["filled", "partially_filled"])));
   const open = rows.filter((r) => r.filledQty - r.closedQty > 0);
   if (!open.length) return [];
   const symbols = [...new Set(open.map((r) => r.order.symbol))];
   const last = await db.execute<{ symbol: string; price: string }>(sql`
     select distinct on (symbol) symbol, price from (
       select o.symbol, f.price_rial as price, f.filled_at as ts from ${fills} f join ${orders} o on o.id = f.order_id
-      union all select symbol, price_rial, created_at from ${orders}
+      where o.owner=${await uid()} and (${mode} = 'all' or o.mode::text=${mode})
     ) x where symbol in ${symbols} order by symbol, ts desc`);
   const lastBy = new Map([...last].map((r) => [r.symbol, Number(r.price)]));
   return open.map(({ order, filledQty, filledValue, closedQty, firstFill }) => {
@@ -198,10 +200,6 @@ export type EquityPoint = { ts: Date; equity: number };
  * For "all" it is always derived from trades so the two modes' balances are never summed silently.
  */
 export async function getEquityCurve(mode: ModeFilter, startCapital: number, allTrades?: TradeRow[]): Promise<{ points: EquityPoint[]; source: "snapshots" | "trades" }> {
-  if (mode !== "all") {
-    const snaps = await db.select().from(equitySnapshots).where(eq(equitySnapshots.mode, mode)).orderBy(asc(equitySnapshots.ts));
-    if (snaps.length >= 2) return { points: snaps.map((s) => ({ ts: s.ts, equity: s.equityToman })), source: "snapshots" };
-  }
   const ts = allTrades ?? (await getTrades({ mode }));
   let running = startCapital;
   const points: EquityPoint[] = ts.map((t) => ({ ts: t.closedAt, equity: (running += t.pnlToman) }));
@@ -215,19 +213,19 @@ export async function todayRealized(mode: ModeFilter): Promise<number> {
   const [r] = await db
     .select({ s: sql<number>`coalesce(sum(${trades.pnlToman}), 0)::bigint` })
     .from(trades)
-    .where(and(modeCond(trades, mode), gte(trades.closedAt, from)));
+    .where(and(eq(trades.owner,await uid()),modeCond(trades, mode), gte(trades.closedAt, from)));
   return Number(r?.s ?? 0);
 }
 
 export async function knownSymbols(): Promise<{ symbol: string; companyName: string | null }[]> {
   const rows = await db.execute<{ symbol: string; company_name: string | null }>(
-    sql`select distinct on (symbol) symbol, company_name from ${orders} order by symbol, created_at desc`,
+    sql`select distinct on (symbol) symbol, company_name from ${orders} where owner=${await uid()} order by symbol, created_at desc`,
   );
   return [...rows].map((r) => ({ symbol: r.symbol, companyName: r.company_name }));
 }
 
 export async function setupTagsInUse(): Promise<string[]> {
-  const rows = await db.execute<{ tag: string }>(sql`select distinct unnest(setup_tags) as tag from ${orders} order by 1`);
+  const rows = await db.execute<{ tag: string }>(sql`select distinct unnest(setup_tags) as tag from ${orders} where owner=${await uid()} order by 1`);
   return [...rows].map((r) => r.tag);
 }
 
@@ -236,20 +234,23 @@ export async function getAccountValue(mode: ModeFilter, s: Settings): Promise<{ 
   const [realizedRow] = await db
     .select({ s: sql<number>`coalesce(sum(${trades.pnlToman}), 0)::bigint` })
     .from(trades)
-    .where(modeCond(trades, mode));
+    .where(and(eq(trades.owner,await uid()),modeCond(trades, mode)));
   const realized = Number(realizedRow?.s ?? 0);
   const positions = await getOpenPositions(mode, feesOf(s));
   const unrealized = positions.reduce((a, p) => a + p.unrealizedToman, 0);
-  if (mode !== "all") {
-    const [snap] = await db.select().from(equitySnapshots).where(eq(equitySnapshots.mode, mode)).orderBy(desc(equitySnapshots.ts)).limit(1);
-    if (snap) {
-      // Snapshot plus anything realized after it.
-      const [after] = await db
-        .select({ s: sql<number>`coalesce(sum(${trades.pnlToman}), 0)::bigint` })
-        .from(trades)
-        .where(and(eq(trades.mode, mode), gte(trades.closedAt, snap.ts)));
-      return { value: snap.equityToman + Number(after?.s ?? 0) + unrealized, realized, unrealized };
-    }
+  if(mode==="paper"){
+    const net=positions.reduce((sum,p)=>sum+previewOrder({side:"sell",qty:p.qty,priceRial:p.lastPriceRial},feesOf(s)).netRial,0);
+    return {value:rialToToman(await cashRial(s.id)+net),realized,unrealized};
   }
   return { value: s.startCapitalToman + realized + unrealized, realized, unrealized };
+}
+
+export async function cashRial(owner:number, client:Pick<typeof db,"execute">=db){
+  const [r]=await client.execute<{cash:string}>(sql`
+    select start_capital_toman*10 + coalesce((
+      select sum((case when o.side='buy' then -1 else 1 end) * f.qty::numeric*f.price_rial - f.fee_toman*10)
+      from orders o join fills f on f.order_id=o.id
+      where o.owner=${owner} and o.mode='paper'
+    ),0) as cash from settings where id=${owner}`);
+  return Number(r!.cash);
 }

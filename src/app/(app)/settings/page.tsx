@@ -25,7 +25,7 @@ export default async function SettingsPage() {
         />
         <div className="grid content-start gap-4">
           <PasswordCard usingEnv={!s.passwordHash} />
-          <IngestTokenCard rotated={!!s.ingestTokenHash} />
+          {s.id===1 && <IngestTokenCard rotated={!!s.ingestTokenHash} />}
           <DangerZone />
         </div>
       </div>

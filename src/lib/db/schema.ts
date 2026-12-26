@@ -54,6 +54,7 @@ export type RiskReason = { code: string; level: "block" | "warn" | "ok"; message
 export const orders = pgTable(
   "orders",
   {
+    owner: integer("owner").notNull().default(0),
     id: serial("id").primaryKey(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     mode: modeEnum("mode").notNull(),
@@ -101,6 +102,7 @@ export const fills = pgTable(
 export const trades = pgTable(
   "trades",
   {
+    owner: integer("owner").notNull().default(0),
     id: serial("id").primaryKey(),
     mode: modeEnum("mode").notNull(),
     symbol: text("symbol").notNull(),
@@ -133,6 +135,7 @@ export const trades = pgTable(
 export const equitySnapshots = pgTable(
   "equity_snapshots",
   {
+    owner: integer("owner").notNull().default(0),
     id: serial("id").primaryKey(),
     ts: timestamp("ts", { withTimezone: true }).notNull(),
     mode: modeEnum("mode").notNull(),
@@ -145,6 +148,7 @@ export const equitySnapshots = pgTable(
 export const activities = pgTable(
   "activities",
   {
+    owner: integer("owner").notNull().default(0),
     id: serial("id").primaryKey(),
     ts: timestamp("ts", { withTimezone: true }).notNull().defaultNow(),
     mode: modeEnum("mode").notNull(),
@@ -170,7 +174,7 @@ export const journal = pgTable("journal", {
 
 export const settings = pgTable("settings", {
   id: integer("id").primaryKey().default(1),
-  startCapitalToman: toman("start_capital_toman").notNull().default(500_000_000),
+  startCapitalToman: toman("start_capital_toman").notNull().default(100_000_000),
   maxLossPerTradeToman: toman("max_loss_per_trade_toman").notNull().default(5_000_000),
   maxDailyLossToman: toman("max_daily_loss_toman").notNull().default(10_000_000),
   maxPositionPct: real("max_position_pct").notNull().default(20),
@@ -210,3 +214,11 @@ export type Source = (typeof sourceEnum.enumValues)[number];
 export type ExitReason = (typeof exitReasonEnum.enumValues)[number];
 export type ActivityType = (typeof activityTypeEnum.enumValues)[number];
 export type Emotion = (typeof emotionEnum.enumValues)[number];
+
+export const members = pgTable("members", {
+  id: integer("id").primaryKey().generatedByDefaultAsIdentity(),
+  username: text("username").notNull().unique(),
+  enabled: integer("enabled").notNull().default(1),
+  revision: integer("revision").notNull().default(1),
+  coach: text("coach").unique(),
+});

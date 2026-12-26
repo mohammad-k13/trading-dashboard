@@ -69,7 +69,7 @@ export function OrderForm({ defaultMode, fees, limits, symbols, tagSuggestions }
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
     mode: "onTouched",
-    defaultValues: { mode: defaultMode, symbol: "", companyName: "", side: "buy", qty: "", price: "", stop: "", target: "", source: "scanner", note: "" },
+    defaultValues: { mode: defaultMode, symbol: "", companyName: "", side: "buy", qty: "", price: "", stop: "", target: "", source: "manual", note: "" },
   });
   const { register, handleSubmit, setValue, formState: { errors } } = form;
   const values = useWatch({ control: form.control }) as FormValues;
@@ -108,8 +108,8 @@ export function OrderForm({ defaultMode, fees, limits, symbols, tagSuggestions }
       const res = await createOrderAction(toInput(v, tags));
       if (!res.ok) { toast.error(res.error); return; }
       if (res.data?.verdict === "BLOCK") toast.warning("سفارش به‌عنوان «مسدود» در سابقه ثبت شد.");
-      else toast.success("سفارش ثبت شد.");
-      router.push(`/orders?open=${res.data?.id}`);
+      else toast.success("خرید انجام شد و به دارایی‌ها اضافه شد.");
+      router.push(res.data?.verdict==="PASS"?"/":"/orders");
     });
   });
 
@@ -121,22 +121,6 @@ export function OrderForm({ defaultMode, fees, limits, symbols, tagSuggestions }
       <Card>
         <CardHeader><CardTitle>جزئیات سفارش</CardTitle></CardHeader>
         <CardContent className="grid gap-4 sm:grid-cols-2">
-          <Field label="حالت" htmlFor="mode">
-            <Select id="mode" {...register("mode")}>
-              <option value="paper">آزمایشی (پول دمو)</option>
-              <option value="live">واقعی (پول واقعی)</option>
-            </Select>
-          </Field>
-          <Field label="جهت" htmlFor="side">
-            <div className="grid grid-cols-2 gap-1 rounded-md border bg-muted p-1" role="radiogroup" aria-label="جهت سفارش">
-              {(["buy", "sell"] as const).map((s) => (
-                <button key={s} type="button" role="radio" aria-checked={values.side === s} onClick={() => setValue("side", s)}
-                  className={cn("cursor-pointer rounded-[5px] py-1.5 text-sm font-medium", values.side === s ? (s === "buy" ? "bg-profit text-white" : "bg-loss text-white") : "text-muted-foreground")}>
-                  {s === "buy" ? "خرید" : "فروش"}
-                </button>
-              ))}
-            </div>
-          </Field>
           <Field label="نماد" htmlFor="symbol" error={errors.symbol?.message}>
             <Input id="symbol" list="symbols" autoComplete="off" placeholder="مثلاً فولاد" aria-invalid={!!errors.symbol} {...register("symbol", { onChange: (e) => onSymbol(e.target.value) })} />
             <datalist id="symbols">{symbols.map((s) => <option key={s.symbol} value={s.symbol}>{s.companyName}</option>)}</datalist>
@@ -232,7 +216,7 @@ export function OrderForm({ defaultMode, fees, limits, symbols, tagSuggestions }
         </Card>
 
         <Button type="submit" size="lg" disabled={saving} variant={verdict === "BLOCK" ? "outline" : "default"}>
-          {saving ? "در حال ثبت…" : verdict === "BLOCK" ? "ثبت به‌عنوان مسدود (برای سابقه)" : "ثبت سفارش"}
+          {saving ? "در حال ثبت…" : verdict === "BLOCK" ? "ثبت به‌عنوان مسدود (برای سابقه)" : "خرید تمرینی"}
         </Button>
       </div>
     </form>

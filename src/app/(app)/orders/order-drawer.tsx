@@ -45,7 +45,7 @@ export function OrderDrawer({ id, onClose }: { id: number | null; onClose: () =>
     });
 
   const o = detail?.order;
-  const canFill = o && ["draft", "approved", "sent", "partially_filled", "blocked"].includes(o.status);
+  const canFill = o && o.side==="buy" && o.mode==="paper" && ["draft", "approved", "sent", "partially_filled"].includes(o.status);
   const canCancel = o && ["draft", "blocked", "approved", "sent"].includes(o.status);
   const canClose = o && o.side === "buy" && (detail?.openQty ?? 0) > 0;
 
@@ -127,7 +127,7 @@ export function OrderDrawer({ id, onClose }: { id: number | null; onClose: () =>
 
             <div className="flex flex-wrap gap-2 border-t pt-4">
               {canFill ? <Button onClick={() => setDialog("fill")} disabled={pending}>ثبت اجرا</Button> : null}
-              {canClose ? <Button onClick={() => setDialog("close")} disabled={pending} data-testid="close-trade">بستن معامله</Button> : null}
+              {canClose ? <Button onClick={() => setDialog("close")} disabled={pending} data-testid="close-trade">فروش بخشی یا کل سهم</Button> : null}
               {o.status === "approved" || o.status === "draft" ? <Button variant="outline" onClick={() => run(() => markSentAction(o.id))} disabled={pending}>ارسال‌شده به کارگزار</Button> : null}
               {canCancel ? <Button variant="ghost" className="text-loss" onClick={() => run(() => cancelOrderAction(o.id))} disabled={pending}>لغو سفارش</Button> : null}
             </div>
@@ -203,7 +203,7 @@ function CloseDialog({ open, onOpenChange, openQty, stop, target, onSubmit, pend
             <input type="checkbox" checked={followed} onChange={(e) => setFollowed(e.target.checked)} className="size-4 accent-[var(--primary)]" />
             طبق برنامه خارج شدم
           </label>
-          <Button type="submit" disabled={!valid || pending}>بستن معامله</Button>
+          <Button type="submit" disabled={!valid || pending}>فروش بخشی یا کل سهم</Button>
         </form>
       </DialogContent>
     </Dialog>

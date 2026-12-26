@@ -55,7 +55,7 @@ export function SettingsForm({ initial }: { initial: Values }) {
         <form className="grid gap-4 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); if (!invalid) save(); }}>
           {FIELDS.map((f) => (
             <Field key={f.key} label={f.label} htmlFor={f.key} hint={f.money && parsed[f.key] ? undefined : f.hint} error={parsed[f.key] === null ? "عدد معتبر وارد کن" : undefined}>
-              <Input id={f.key} inputMode="decimal" dir="ltr" className="text-end" value={vals[f.key]} onChange={(e) => setVals({ ...vals, [f.key]: e.target.value })} aria-invalid={parsed[f.key] === null} />
+              <Input readOnly={f.key==="startCapitalToman"} id={f.key} inputMode="decimal" dir="ltr" className="text-end" value={vals[f.key]} onChange={(e) => setVals({ ...vals, [f.key]: e.target.value })} aria-invalid={parsed[f.key] === null} />
               {f.money && parsed[f.key] ? <span className="text-xs text-muted-foreground">≈ <Money toman={parsed[f.key]!} /></span> : null}
             </Field>
           ))}

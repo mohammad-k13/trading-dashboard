@@ -19,7 +19,7 @@ async function main() {
   try {
     await migrate(drizzle({ client: sql }), { migrationsFolder: "drizzle" });
     console.log("[deploy-db] migrations applied");
-    if (process.env.SEED_DEMO === "1") {
+    if (process.env.DEMO_MODE === "1" && process.env.SEED_DEMO === "1") {
       const [row] = await sql<{ n: number }[]>`select count(*)::int as n from orders`;
       const n = row?.n ?? 0;
       if (n === 0) {
