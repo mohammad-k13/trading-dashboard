@@ -1,3 +1,4 @@
+import {portfolioHistory} from "./portfolio";
 import {uid} from "./member";
 import "server-only";
 import { and, asc, desc, eq, gte, inArray, lt, sql, type SQL } from "drizzle-orm";
@@ -159,9 +160,9 @@ export async function getOpenPositions(mode: ModeFilter, fees: FeeRates): Promis
   const symbols = [...new Set(open.map((r) => r.order.symbol))];
   const last = await db.execute<{ symbol: string; price: string }>(sql`
     select distinct on (symbol) symbol, price from (
-      select o.symbol, f.price_rial as price, f.filled_at as ts from ${fills} f join ${orders} o on o.id = f.order_id
+      select o.symbol, f.price_rial as price, f.filled_at as ts, f.id as seq from ${fills} f join ${orders} o on o.id = f.order_id
       where o.owner=${await uid()} and (${mode} = 'all' or o.mode::text=${mode})
-    ) x where symbol in ${symbols} order by symbol, ts desc`);
+    ) x where symbol in ${symbols} order by symbol, ts desc, seq desc`);
   const lastBy = new Map([...last].map((r) => [r.symbol, Number(r.price)]));
   return open.map(({ order, filledQty, filledValue, closedQty, firstFill }) => {
     const qty = filledQty - closedQty;
@@ -195,11 +196,15 @@ export async function openQtyFor(mode: ModeFilter, symbol: string, fees: FeeRate
 
 export type EquityPoint = { ts: Date; equity: number };
 
-/**
- * Equity curve: stored snapshots when the mode has them; otherwise start capital + realized P/L.
- * For "all" it is always derived from trades so the two modes' balances are never summed silently.
- */
-export async function getEquityCurve(mode: ModeFilter, startCapital: number, allTrades?: TradeRow[]): Promise<{ points: EquityPoint[]; source: "snapshots" | "trades" }> {
+export async function getEquityCurve(mode: ModeFilter, startCapital: number, allTrades?: TradeRow[]){
+  if(mode==="paper"){
+    const s=await getSettings();
+    const events=await db.select({ts:fills.filledAt,price:fills.priceRial,fee:fills.feeToman,qty:fills.qty,symbol:orders.symbol,side:orders.side})
+      .from(fills).innerJoin(orders,eq(orders.id,fills.orderId))
+      .where(and(eq(orders.owner,s.id),eq(orders.mode,"paper")))
+      .orderBy(asc(fills.filledAt),asc(fills.id));
+    return {points:portfolioHistory(startCapital,s.sellFeePpm,events),source:"fills"};
+  }
   const ts = allTrades ?? (await getTrades({ mode }));
   let running = startCapital;
   const points: EquityPoint[] = ts.map((t) => ({ ts: t.closedAt, equity: (running += t.pnlToman) }));

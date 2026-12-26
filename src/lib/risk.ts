@@ -7,6 +7,7 @@ export type RiskContext = {
   maxLossPerTradeToman: number;
   maxDailyLossToman: number;
   maxPositionPct: number;
+  cashRial?:number;
   accountValueToman: number;
   /** Realized P/L today (negative = loss), Toman */
   todayPnlToman: number;
@@ -68,9 +69,9 @@ export function evaluateOrder(o: OrderInput, ctx: RiskContext): RiskResult {
     }
 
     if (ctx.accountValueToman > 0) {
-      const posPct = (cost / ctx.accountValueToman) * 100;
+      const posPct = ((cost+ctx.openQty*o.priceRial/10) / ctx.accountValueToman) * 100;
       if (posPct > ctx.maxPositionPct) block("position_size", `اندازه‌ی پوزیشن ${fmtPct(posPct)} سرمایه است؛ سقف ${fmtPct(ctx.maxPositionPct)}.`);
-      if (cost > ctx.accountValueToman) block("cash", "ارزش سفارش از کل سرمایه بیشتر است.");
+      if (ctx.cashRial!==undefined ? p.grossRial+10*rialToToman(p.feeRial)>ctx.cashRial : cost > ctx.accountValueToman) block("cash", "ارزش سفارش از کل سرمایه بیشتر است.");
     }
 
     if (p.rr !== null) {
@@ -80,7 +81,8 @@ export function evaluateOrder(o: OrderInput, ctx: RiskContext): RiskResult {
     }
   }
 
-  if (!ctx.marketOpen) warn("market_closed", "بازار الان بسته است؛ سفارش در جلسه‌ی بعد اجرا می‌شود.");
+  if (!ctx.marketOpen) warn("market_closed", "بازار بسته است. خرید تمرینی همین حالا با قیمت واردشده انجام می‌شود.");
+
 
   return {
     verdict: reasons.some((r) => r.level === "block") ? "BLOCK" : "PASS",

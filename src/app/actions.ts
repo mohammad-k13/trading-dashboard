@@ -92,6 +92,7 @@ export async function evaluateOrderAction(input: OrderInput) {
     maxLossPerTradeToman: s.maxLossPerTradeToman,
     maxDailyLossToman: s.maxDailyLossToman,
     maxPositionPct: s.maxPositionPct,
+    cashRial: o.mode==="paper" ? await cashRial(s.id):undefined,
     accountValueToman: account.value,
     todayPnlToman: today,
     openQty,
@@ -104,12 +105,19 @@ export async function createOrderAction(input: OrderInput): Promise<ActionResult
   const parsed = orderSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "ورودی نامعتبر" };
   const o = parsed.data;
+  const previousQty = await openQtyFor(o.mode,o.symbol,feesOf(await getSettings()));
   const risk = await evaluateOrderAction(o);
   const owner = await uid();
   (await cookies()).set(MODE_COOKIE, "paper", { path: "/" });
   if (o.side !== "buy" || o.mode !== "paper") return { ok: false, error: "برای فروش از دارایی‌های من استفاده کن." };
   return db.transaction(async (tx) => {
     const [cfg] = await tx.select().from(settings).where(eq(settings.id, owner)).for("update");
+    const [held]=await tx.execute<{qty:string}>(sql`
+      select coalesce(sum(f.qty),0) - coalesce((select sum(t.qty) from trades t
+        where t.owner=${owner} and t.mode='paper' and t.symbol=${o.symbol} and t.entry_order_id is not null),0) as qty
+      from fills f join orders b on b.id=f.order_id
+      where b.owner=${owner} and b.mode='paper' and b.side='buy' and b.symbol=${o.symbol}`);
+    if(Number(held!.qty)!==previousQty) return {ok:false,error:"تعداد سهم تغییر کرد. دوباره بررسی کن."};
     const total = o.qty * o.priceRial;
     if (!Number.isSafeInteger(total) || o.qty > 2147483647) return { ok: false, error: "مبلغ نامعتبر" };
     const fee = rialToToman(feeRial(total, cfg!.buyFeePpm));
@@ -203,7 +211,7 @@ export async function fillOrderAction(input: z.input<typeof fillSchema>): Promis
         orderId: order.id,
         qty: f.qty,
         priceRial: f.priceRial,
-        filledAt: f.filledAt ?? new Date(),
+        filledAt: new Date(),
         feeToman: rialToToman(feeRial(f.qty * f.priceRial, ppm)),
       });
     await tx
@@ -253,7 +261,8 @@ export async function closeTradeAction(input: z.input<typeof closeSchema>): Prom
     const fees = feesOf(s);
     const entry = Math.round(detail.fills.reduce((a, f) => a + f.qty * f.priceRial, 0) / detail.filledQty);
     const openedAt = detail.fills[0]?.filledAt ?? order.createdAt;
-    const closedAt = c.closedAt ?? new Date();
+    const closedAt = order.mode==="paper" ? new Date() : c.closedAt ?? new Date();
+    if(closedAt<openedAt) return {ok:false,error:"زمان فروش نمی‌تواند قبل از خرید باشد."};
     const rt = roundTrip({ qty: c.qty, entryRial: entry, exitRial: c.exitPriceRial, stopRial: order.stopRial }, fees);
 
     const tradeId = await (async () => {

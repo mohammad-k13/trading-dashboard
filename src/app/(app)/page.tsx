@@ -78,7 +78,7 @@ export default async function OverviewPage() {
         <Kpi label="سود/زیان امروز" icon={Sun} value={<Pnl toman={todayPnl} />} sub="سود و زیان تحقق‌یافته" />
         <Kpi label="سود/زیان این ماه" icon={CalendarDays} value={<Pnl toman={monthPnl} />} sub="ماه شمسی جاری" />
         <Kpi label="نرخ برد" icon={Target} value={<Num>{fmtPct(winRate)}</Num>} sub={<><Num>{wins.toLocaleString("fa-IR")}</Num> برد از <Num>{allTrades.length.toLocaleString("fa-IR")}</Num></>} />
-        <Kpi label="ریسک باز" icon={ShieldAlert} value={<Money toman={openRisk} />} sub={<><Num>{fmtPct((openRisk / Math.max(1, account.value)) * 100)}</Num> از حساب، <Num>{positions.length.toLocaleString("fa-IR")}</Num> پوزیشن</>} />
+        <Kpi label="ریسک باز" icon={ShieldAlert} value={<Money toman={openRisk} />} sub={<><Num>{fmtPct((openRisk / Math.max(1, account.value)) * 100)}</Num> از حساب، <Num>{positions.length.toLocaleString("fa-IR")}</Num> خرید باز</>} />
       </section>
 
       <Card className="mt-4">
@@ -101,7 +101,7 @@ export default async function OverviewPage() {
                 <tbody>
                   {positions.map((p) => (
                     <tr key={p.orderId} className="border-b last:border-0 hover:bg-muted/50">
-                      <td className="px-5 py-2.5"><Link href={`/orders?open=${p.orderId}`} className="font-semibold hover:text-primary">{p.symbol}</Link>{mode === "all" ? <Badge className="ms-2" variant={p.mode === "live" ? "loss" : "default"}>{MODE_LABEL[p.mode]}</Badge> : null}<div className="text-xs text-muted-foreground">{p.companyName}</div></td>
+                      <td className="px-5 py-2.5"><Link href={`/orders?open=${p.orderId}`} className="font-semibold hover:text-primary">{p.symbol}<span className="ms-2 text-xs font-normal text-primary">جزئیات و فروش</span></Link>{mode === "all" ? <Badge className="ms-2" variant={p.mode === "live" ? "loss" : "default"}>{MODE_LABEL[p.mode]}</Badge> : null}<div className="text-xs text-muted-foreground">{p.companyName}</div></td>
                       <td className="px-3 py-2.5"><Num>{p.qty.toLocaleString("fa-IR")}</Num></td>
                       <td className="px-3 py-2.5"><Num>{fmtPrice(p.entryAvgRial)}</Num></td>
                       <td className="px-3 py-2.5"><Num>{fmtPrice(p.lastPriceRial)}</Num></td>
@@ -114,17 +114,17 @@ export default async function OverviewPage() {
               </table>
             </div>
           ) : (
-            <EmptyState icon={Gauge} title="پوزیشن بازی نداری" description="وقتی سفارش خریدی اجرا شود، اینجا نمایش داده می‌شود." />
+            <EmptyState icon={Gauge} title="هنوز سهمی در سبد نداری" description="وقتی سفارش خریدی اجرا شود، اینجا نمایش داده می‌شود." />
           )}
         </CardContent>
       </Card>
       <Card className="mt-4">
         <CardHeader>
-          <CardTitle>سرمایه پس از فروش</CardTitle>
-          <span className="text-xs text-muted-foreground">{curve.source === "snapshots" ? "از اسنپ‌شات‌های روزانه" : "از سود و زیان معاملات بسته‌شده"}، ناحیه‌ی قرمز: افت از سقف</span>
+          <CardTitle>ارزش حساب در طول زمان</CardTitle>
+          <span className="text-xs text-muted-foreground">{curve.source === "fills" ? "پس از هر خرید و فروش، با برآورد کارمزد خروج" : "از سود و زیان معاملات بسته‌شده"}، ناحیه‌ی قرمز: افت از سقف</span>
         </CardHeader>
         <CardContent>
-          {equityData.length > 1 ? <EquityChart data={equityData} startCapital={capitalBase} /> : <EmptyState icon={LineChart} title="هنوز داده‌ای برای سرمایه پس از فروش نیست" description="با بستن اولین معامله، سرمایه پس از فروش ساخته می‌شود." href="/orders/new" cta="ثبت سفارش" />}
+          {equityData.length > 1 ? <EquityChart data={equityData} startCapital={capitalBase} /> : <EmptyState icon={LineChart} title="هنوز داده‌ای برای ارزش حساب در طول زمان نیست" description="با اولین معامله، ارزش حساب در طول زمان ساخته می‌شود." href="/orders/new" cta="ثبت سفارش" />}
         </CardContent>
       </Card>
 

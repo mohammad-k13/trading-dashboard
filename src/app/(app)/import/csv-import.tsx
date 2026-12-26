@@ -37,7 +37,7 @@ export function CsvImport({ defaultMode }: { defaultMode: "paper" | "live" }) {
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="حالت" htmlFor="imp-mode">
             <Select id="imp-mode" value={mode} onChange={(e) => setMode(e.target.value as "paper" | "live")}>
-              <option value="paper">آزمایشی</option>
+
               <option value="live">واقعی</option>
             </Select>
           </Field>

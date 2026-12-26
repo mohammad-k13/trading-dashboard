@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { PageHeader } from "@/components/common";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { getModeFilter, writeMode } from "@/lib/mode";
+import {uid} from "@/lib/member";
 import { CsvImport } from "./csv-import";
 
 export const metadata: Metadata = { title: "ورود و خروج داده" };
@@ -18,12 +18,12 @@ const EXPORTS = [
 ] as const;
 
 export default async function ImportPage() {
-  const mode = await getModeFilter();
+  const admin=(await uid())===1;
   return (
     <>
-      <PageHeader title="ورود و خروج داده" description="فایل CSV وارد کن یا از همه‌چیز خروجی بگیر. برای همگام‌سازی خودکار از اسکریپت‌ها، API ورود داده را ببین (docs/ingest.md)." />
+      <PageHeader title="ورود و خروج داده" description={admin?"ورود فایل فقط برای آرشیو واقعی است و روی کیف پول تمرینی اثر ندارد.":"از داده‌های حساب خودت خروجی بگیر."} />
       <div className="grid gap-4 lg:grid-cols-[1.4fr_1fr]">
-        <CsvImport defaultMode={writeMode(mode)} />
+        {admin&&<CsvImport defaultMode="live" />}
         <Card>
           <CardHeader>
             <div>

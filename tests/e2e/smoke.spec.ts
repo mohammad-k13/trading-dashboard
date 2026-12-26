@@ -26,17 +26,11 @@ test("login → create order → fill → close → see it in Performance", asyn
   await page.getByLabel("حد ضرر (ریال)").fill("9700");
   await page.getByLabel("حد سود (ریال)").fill("11000");
   await expect(page.getByText("PASS")).toBeVisible({ timeout: 15_000 });
-  await page.getByRole("button", { name: "ثبت سفارش", exact: true }).click();
+  await page.getByRole("button", { name: "خرید تمرینی", exact: true }).click();
 
-  // Redirected to the orders list with the drawer open
+  await page.getByRole("link",{name:new RegExp(SYMBOL)}).first().click();
   await expect(page).toHaveURL(/\/orders\?open=\d+/);
   const drawer = page.getByRole("dialog");
-  await expect(drawer).toContainText(`خرید ${SYMBOL}`);
-
-  // Fill
-  await drawer.getByRole("button", { name: "ثبت اجرا" }).click();
-  const fillDialog = page.getByRole("dialog", { name: "ثبت اجرا" });
-  await fillDialog.getByRole("button", { name: "ثبت اجرا" }).click();
   await expect(drawer.getByText("اجراشده", { exact: true })).toBeVisible();
 
   // Close at target
@@ -59,7 +53,7 @@ test("login → create order → fill → close → see it in Performance", asyn
   // Ingest API: rejects without a token, idempotent with one
   const unauth = await request.post("/api/ingest", { data: { mode: "paper" } });
   expect(unauth.status()).toBe(401);
-  const payload = { mode: "paper", trades: [{ symbol: "فولاد", qty: 1000, buy: 5000, sell: 5300, opened: "2026-01-10T06:00:00Z", closed: "2026-01-12T07:00:00Z", reason: "target", stop: 4850 }] };
+  const payload = { mode: "live", trades: [{ symbol: "فولاد", qty: 1000, buy: 5000, sell: 5300, opened: "2026-01-10T06:00:00Z", closed: "2026-01-12T07:00:00Z", reason: "target", stop: 4850 }] };
   const headers = { authorization: "Bearer e2e-ingest-token" };
   const first = await (await request.post("/api/ingest", { data: payload, headers })).json();
   const second = await (await request.post("/api/ingest", { data: payload, headers })).json();
