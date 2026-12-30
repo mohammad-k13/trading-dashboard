@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { SESSION_COOKIE, verifySession } from "@/lib/session";
 
 /** Everything is private except the login page and the token-authenticated ingest API. */
-const PUBLIC = ["/.well-known","/oauth/register","/oauth/token","/mcp","/login", "/api/ingest", "/api/health"];
+const PUBLIC = ["/api/market-feed","/.well-known","/oauth/register","/oauth/token","/mcp","/login", "/api/ingest", "/api/health"];
 
 export async function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;

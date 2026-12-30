@@ -3,7 +3,22 @@ import { z } from "zod";
 const base="https://cdn.tsetmc.com/api/ClosingPrice/";
 const query="GetMarketWatch?market=0&industrialGroup=&"+Array.from({length:8},(_,i)=>"paperTypes%5B"+i+"%5D="+(i+1)).join("&")+"&showTraded=false&withBestLimits=true&hEven=0&RefID=0";
 async function get(path:string){
- const response=await fetch(base+path,{cache:"no-store",signal:AbortSignal.timeout(9000)});
+ if(process.env.TSE_FEED_KEY){
+  const key=path===query?"board":path.includes("DailyList")?"history/"+path.split("/")[1]:"quote/"+path.split("/")[1];
+  const {feed}=await import("./tse-feed");
+  const row=await feed(key);
+  return {...row.payload,received:new Date(row.received).toISOString()};
+ }
+ for(let attempt=0;;attempt++){
+  try{return await request(path)}
+  catch(error){
+   if(attempt>=2)throw error;
+   await new Promise(resolve=>setTimeout(resolve,300*(attempt+1)));
+  }
+ }
+}
+async function request(path:string){
+ const response=await fetch(base+path,{cache:"no-store",signal:AbortSignal.timeout(5500)});
  if(!response.ok) throw Error("TSETMC "+response.status);
  return response.json();
 }
@@ -23,8 +38,8 @@ let pending:Promise<{rows:Quote[],received:string}>|undefined;
 let until=0;
 export function board(){
  if(!pending||Date.now()>until){
- until=Date.now()+15000;
- pending=get(query).then(j=>({rows:parseBoard(j.marketwatch),received:new Date().toISOString()})).catch(e=>{pending=undefined;throw e});
+ until=Date.now()+(process.env.TSE_FEED_KEY?4000:15000);
+ pending=get(query).then(j=>({rows:parseBoard(j.marketwatch),received:j.received??new Date().toISOString()})).catch(e=>{pending=undefined;throw e});
  }
  return pending;
 }
@@ -35,9 +50,9 @@ export function find(rows:Quote[],symbol:string){
 export async function quote(symbol:string){
  const item=find((await board()).rows,symbol);
  if(!item)throw Error("unknown");
- const d=(await get("GetClosingPriceInfo/"+item.id)).closingPriceInfo;
+ const raw=await get("GetClosingPriceInfo/"+item.id);const d=raw.closingPriceInfo;
  if(!Number.isFinite(d?.pDrCotVal)||!d.dEven)throw Error("no price");
- return {...item,last:d.pDrCotVal as number,close:d.pClosing,first:d.priceFirst,low:d.priceMin,high:d.priceMax,yesterday:d.priceYesterday,volume:d.qTotTran5J,count:d.zTotTran,time:d.hEven,date:d.dEven,state:d.instrumentState?.cEtavalTitle,allowed:d.instrumentState?.cEtaval?.trim()==="A",received:new Date().toISOString()};
+ return {...item,last:d.pDrCotVal as number,close:d.pClosing,first:d.priceFirst,low:d.priceMin,high:d.priceMax,yesterday:d.priceYesterday,value:d.qTotCap,volume:d.qTotTran5J,count:d.zTotTran,time:d.hEven,date:d.dEven,state:d.instrumentState?.cEtavalTitle,allowed:d.instrumentState?.cEtaval?.trim()==="A",received:raw.received??new Date().toISOString()};
 }
 export async function verifyPrice(symbol:string,price:number){
  try{
@@ -53,5 +68,6 @@ export async function history(symbol:string){
  const item=find((await board()).rows,symbol);
  if(!item)throw Error("unknown");
  const data=await get("GetClosingPriceDailyList/"+item.id+"/60");
+ if(!Array.isArray(data.closingPriceDaily))throw Error("Invalid history");
  return {symbol:item.symbol,id:item.id,daily:data.closingPriceDaily};
 }
