@@ -1,5 +1,6 @@
 "use client";
-import {MarketWatch,useQuote} from "@/components/market-watch";
+import Link from "next/link";
+import {useQuote} from "@/components/market-watch";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { AlertTriangle, CheckCircle2, Info, ShieldCheck, ShieldX, X } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -53,7 +54,8 @@ function toInput(v: FormValues, tags: string[]): OrderInput {
   };
 }
 
-export function OrderForm({ defaultMode, fees, limits, symbols, tagSuggestions }: {
+export function OrderForm({ initialSymbol,strategy,defaultMode, fees, limits, symbols, tagSuggestions }: {
+  initialSymbol:string; strategy:boolean;
   defaultMode: "paper" | "live";
   fees: FeeRates;
   limits: { maxLossPerTradeToman: number; maxPositionPct: number };
@@ -62,7 +64,7 @@ export function OrderForm({ defaultMode, fees, limits, symbols, tagSuggestions }
 }) {
   const router = useRouter();
   const [saving, startSave] = useTransition();
-  const [tags, setTags] = useState<string[]>([]);
+  const [tags, setTags] = useState<string[]>(strategy?["استراتژی دیده‌بان"]:[]);
   const [tagDraft, setTagDraft] = useState("");
   const [risk, setRisk] = useState<RiskResult | null>(null);
   const [checking, setChecking] = useState(false);
@@ -70,13 +72,18 @@ export function OrderForm({ defaultMode, fees, limits, symbols, tagSuggestions }
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
     mode: "onTouched",
-    defaultValues: { mode: defaultMode, symbol: "", companyName: "", side: "buy", qty: "", price: "", stop: "", target: "", source: "manual", note: "" },
+    defaultValues: { mode: defaultMode, symbol: initialSymbol, companyName: "", side: "buy", qty: "", price: "", stop: "", target: "", source: strategy?"scanner":"manual", note: "" },
   });
   const { register, handleSubmit, setValue, formState: { errors } } = form;
   const values = useWatch({ control: form.control }) as FormValues;
 
   const market=useQuote(values.symbol);
-  useEffect(()=>{setValue("price",market?.last?String(market.last):""); if(market)setValue("companyName",market.name)},[market,setValue]);
+  const [manual,setManual]=useState(false);
+  const [message,notify]=useState("");
+  useEffect(()=>{
+   if(!manual)setValue("price",market?.last?String(market.last):"",{shouldValidate:!!market});
+   if(market)setValue("companyName",market.name);
+  },[market,manual,setValue]);
   const input = useMemo(() => toInput(values, tags), [values, tags]);
   const preview = useMemo(
     () => (input.qty > 0 && input.priceRial > 0 ? previewOrder({ side: input.side, qty: input.qty, priceRial: input.priceRial, stopRial: input.stopRial, targetRial: input.targetRial }, fees) : null),
@@ -86,12 +93,13 @@ export function OrderForm({ defaultMode, fees, limits, symbols, tagSuggestions }
   // Server-side risk check (needs account value, today's loss and open position), debounced.
   const key = JSON.stringify(input);
   useEffect(() => {
+    setRisk(null);setChecking(false);
     if (!input.symbol || !(input.qty > 0) || !(input.priceRial > 0)) { setRisk(null); return; }
-    setChecking(true);
+    let active=true;setChecking(true);
     const id = setTimeout(() => {
-      evaluateOrderAction(input).then(setRisk).catch(() => setRisk(null)).finally(() => setChecking(false));
+      evaluateOrderAction(input).then(r=>{if(active)setRisk(r)}).catch(()=>{if(active)notify("کنترل ریسک ناموفق بود")}).finally(()=>{if(active)setChecking(false)});
     }, 350);
-    return () => clearTimeout(id);
+    return () => {active=false;clearTimeout(id)};
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
 
@@ -102,14 +110,15 @@ export function OrderForm({ defaultMode, fees, limits, symbols, tagSuggestions }
   };
 
   const onSymbol = (v: string) => {
+    setManual(false);setValue("price","");setValue("companyName","");notify("");
     const hit = symbols.find((s) => s.symbol === v.trim());
     if (hit?.companyName) setValue("companyName", hit.companyName);
   };
 
   const submit = handleSubmit((v) => {
     startSave(async () => {
-      const res = await createOrderAction(toInput(v, tags));
-      if (!res.ok) { toast.error(res.error); return; }
+      notify(""); const res = await createOrderAction(toInput(v, tags)).catch(()=>({ok:false as const,error:"ارتباط قطع شد. قبل از تلاش مجدد سفارش‌ها را بررسی کن."}));
+      if (!res.ok) { notify(res.error); return; }
       if (res.data?.verdict === "BLOCK") toast.warning("سفارش به‌عنوان «مسدود» در سابقه ثبت شد.");
       else toast.success("خرید انجام شد و به دارایی‌ها اضافه شد.");
       router.push(res.data?.verdict==="PASS"?"/":"/orders");
@@ -120,8 +129,8 @@ export function OrderForm({ defaultMode, fees, limits, symbols, tagSuggestions }
   const isBuy = values.side === "buy";
 
   return (
-    <><MarketWatch choose={q=>{setValue("symbol",q.symbol);document.getElementById("qty")?.focus()}}/>
-    <form onSubmit={submit} noValidate className="grid gap-4 lg:grid-cols-[1fr_380px]">
+    <><div className="flex gap-5 text-sm text-primary mb-4"><Link href="/market">همه نمادها</Link><Link href="/strategy">نمادهای فیلترشده</Link></div>
+    <form onSubmit={submit} noValidate className="buy-ticket grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_380px]" onChange={()=>notify("")}>
       <Card>
         <CardHeader><CardTitle>جزئیات سفارش</CardTitle></CardHeader>
         <CardContent className="grid gap-4 sm:grid-cols-2">
@@ -135,10 +144,14 @@ export function OrderForm({ defaultMode, fees, limits, symbols, tagSuggestions }
           <Field label="تعداد سهم" htmlFor="qty" error={errors.qty?.message}>
             <Input id="qty" inputMode="numeric" dir="ltr" className="text-end" placeholder="۱۰۰٬۰۰۰" aria-invalid={!!errors.qty} {...register("qty")} />
           </Field>
-          <Field label="قیمت (ریال)" htmlFor="price" error={errors.price?.message}>
-            <Input readOnly id="price" inputMode="numeric" dir="ltr" className="text-end" placeholder="در انتظار قیمت بازار" aria-invalid={!!errors.price} {...register("price")} />
-            <span className="text-xs text-muted-foreground">{market?`TSETMC · ${market.state} · ${market.date} · ${String(market.time).padStart(6,"0").match(/../g)?.join(":")}`:"نماد دقیق را از جدول انتخاب کن"}</span>
+          <Field label="سقف خرید هر سهم (ریال)" htmlFor="price" error={errors.price?.message}>
+            <Input id="price" inputMode="numeric" dir="ltr" className="text-end" placeholder="در انتظار قیمت بازار" aria-invalid={!!errors.price} {...register("price",{onChange:()=>setManual(true)})} />
           </Field>
+          <div className="sm:col-span-2 rounded-lg bg-muted p-3 text-xs grid gap-2">
+            <div className="h-5 truncate">{market?`${market.name} • ${market.state} • ${String(market.time).padStart(6,"0").match(/../g)?.join(":")}`:values.symbol?"در انتظار قیمت معتبر از بازار":"نماد را از دیده‌بان انتخاب کن"}</div>
+            <div className="grid grid-cols-3 gap-2">{([["آخرین",market?.last],["تقاضا",market?.bid],["عرضه",market?.ask]] as const).map(([label,price])=><button className="rounded-md border bg-card py-2 cursor-pointer disabled:opacity-50" key={label} type="button" disabled={!price} onClick={()=>{setManual(label!=="آخرین");setValue("price",String(price),{shouldValidate:true});notify("")}}>{label} {price?.toLocaleString("fa-IR")||"—"}</button>)}</div>
+            <p className="min-h-10">{manual?"سقف ثابت است. اگر آخرین قیمت بالاتر باشد خرید انجام نمی‌شود.":"قیمت خودکار است. برای تعیین سقف، عدد دلخواه را بنویس."} اجرای تمرینی با آخرین قیمت و بدون انتظار در صف است.</p>
+          </div>
           {isBuy ? (
             <>
               <Field label="حد ضرر (ریال)" htmlFor="stop" error={errors.stop?.message} hint="بدون حد ضرر، سفارش خرید مسدود می‌شود.">
@@ -174,7 +187,7 @@ export function OrderForm({ defaultMode, fees, limits, symbols, tagSuggestions }
       <div className="grid content-start gap-4 lg:sticky lg:top-20">
         <Card>
           <CardHeader><CardTitle>پیش‌نمایش</CardTitle><span className="text-xs text-muted-foreground">بعد از کارمزد</span></CardHeader>
-          <CardContent>
+          <CardContent className="h-48 overflow-auto">
             {preview ? (
               <dl className="grid gap-2.5 text-sm">
                 <Row label={isBuy ? "هزینه‌ی کل با کارمزد" : "دریافتی خالص"}><Money toman={rialToToman(preview.netRial)} compact={false} /></Row>
@@ -190,7 +203,7 @@ export function OrderForm({ defaultMode, fees, limits, symbols, tagSuggestions }
                 ) : null}
               </dl>
             ) : (
-              <p className="flex items-center gap-2 text-sm text-muted-foreground"><Info className="size-4" aria-hidden />تعداد و قیمت را وارد کن.</p>
+              <p className="flex items-center gap-2 text-sm text-muted-foreground"><Info className="size-4" aria-hidden />تعداد را وارد کن.</p>
             )}
           </CardContent>
         </Card>
@@ -204,7 +217,7 @@ export function OrderForm({ defaultMode, fees, limits, symbols, tagSuggestions }
               </Badge>
             ) : checking ? <span className="text-xs text-muted-foreground">در حال بررسی…</span> : null}
           </CardHeader>
-          <CardContent>
+          <CardContent className="h-44 overflow-auto">
             {risk ? (
               <ul className="grid gap-2 text-sm" aria-live="polite">
                 {risk.reasons.map((r, i) => (
@@ -215,12 +228,13 @@ export function OrderForm({ defaultMode, fees, limits, symbols, tagSuggestions }
                 ))}
               </ul>
             ) : (
-              <p className="text-sm text-muted-foreground">نماد، تعداد و قیمت را وارد کن تا سفارش با قوانین ریسک سنجیده شود.</p>
+              <p className="text-sm text-muted-foreground">نماد و تعداد را وارد کن تا سفارش با قوانین ریسک سنجیده شود.</p>
             )}
           </CardContent>
         </Card>
 
-        <Button type="submit" size="lg" disabled={saving} variant={verdict === "BLOCK" ? "outline" : "default"}>
+        <div role="status" className="h-12 overflow-auto text-sm text-loss">{message||(manual&&market&&input.priceRial<market.last?"سقف خرید از آخرین معامله کمتر است.":"")}</div>
+        <Button type="submit" size="lg" disabled={saving||!market||checking||!risk} variant={verdict === "BLOCK" ? "outline" : "default"}>
           {saving ? "در حال ثبت…" : verdict === "BLOCK" ? "ثبت به‌عنوان مسدود (برای سابقه)" : "خرید تمرینی"}
         </Button>
       </div>

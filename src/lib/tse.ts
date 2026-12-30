@@ -34,12 +34,13 @@ export function parseBoard(raw:unknown[]){
  return rows.sort((a,b)=>b.value-a.value);
 }
 export type Quote=ReturnType<typeof parseBoard>[number];
-let pending:Promise<{rows:Quote[],received:string}>|undefined;
+type Screen={id:string;resistance:number;average:number;rvol:number};
+let pending:Promise<{rows:Quote[],received:string,screen?:Screen[],screenTitle?:string}>|undefined;
 let until=0;
 export function board(){
  if(!pending||Date.now()>until){
  until=Date.now()+(process.env.TSE_FEED_KEY?4000:15000);
- pending=get(query).then(j=>({rows:parseBoard(j.marketwatch),received:j.received??new Date().toISOString()})).catch(e=>{pending=undefined;throw e});
+ pending=get(query).then(j=>({rows:parseBoard(j.marketwatch),screen:j.screen,screenTitle:j.screenTitle,received:j.received??new Date().toISOString()})).catch(e=>{pending=undefined;throw e});
  }
  return pending;
 }
@@ -54,12 +55,17 @@ export async function quote(symbol:string){
  if(!Number.isFinite(d?.pDrCotVal)||!d.dEven)throw Error("no price");
  return {...item,last:d.pDrCotVal as number,close:d.pClosing,first:d.priceFirst,low:d.priceMin,high:d.priceMax,yesterday:d.priceYesterday,value:d.qTotCap,volume:d.qTotTran5J,count:d.zTotTran,time:d.hEven,date:d.dEven,state:d.instrumentState?.cEtavalTitle,allowed:d.instrumentState?.cEtaval?.trim()==="A",received:raw.received??new Date().toISOString()};
 }
-export async function verifyPrice(symbol:string,price:number){
+export async function verifyPrice(symbol:string,price:number,buy?:{priceRial:number;symbol:string;companyName?:string|null|undefined}){
  try{
  const q=await quote(symbol);
  const today=new Date(Date.now()+12600000).toISOString().slice(0,10).replaceAll("-","");
- if(q.symbol!==symbol)return "نماد را دقیقاً از جدول انتخاب کن.";
+ if(!buy&&q.symbol!==symbol)return "نماد را دقیقاً از جدول انتخاب کن.";
  if(!q.allowed||!q.count||String(q.date)!==today||q.last<=0)return "نماد مجاز نیست یا معامله‌ای برای امروز ثبت نشده است.";
+ if(buy){
+  if(q.last>price)return "قیمت بازار از سقف خرید بیشتر است. خرید انجام نشد.";
+  buy.priceRial=q.last;buy.symbol=q.symbol;buy.companyName=q.name;
+  return null;
+ }
  if(q.last!==price)return "آخرین قیمت تغییر کرد. قیمت تازه را بررسی و دوباره تأیید کن.";
  return null;
  }catch{return "قیمت نماد از TSETMC تأیید نشد. دوباره تلاش کن."}

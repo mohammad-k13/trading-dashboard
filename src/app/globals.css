@@ -94,3 +94,8 @@
 .recharts-wrapper text { font-family: var(--font-vazirmatn), sans-serif; }
 .recharts-cartesian-grid line { stroke: var(--chart-grid); }
 .recharts-tooltip-wrapper { outline: none; }
+
+.field-feedback:empty { display:none }
+.buy-ticket .field-feedback {display:block; height: 2rem; overflow:auto}
+.buy-ticket label {align-self:start}
+.buy-ticket > div {min-width:0}

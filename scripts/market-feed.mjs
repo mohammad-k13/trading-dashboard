@@ -11,6 +11,31 @@ async function post(body){
  if(Number.isFinite(serverTime))offset=serverTime-Date.now();
  return r.json();
 }
+let levels, expires=0;
+async function updateLevels(){
+ if(Date.now()<expires)return;
+ expires=Date.now()+60000;
+ try{
+ const response=await fetch("https://cdn.tsetmc.com/api/ClosingPrice/GetClosingPriceDailyAllInst",{signal:AbortSignal.timeout(35000)});
+ const records=(await response.json()).closingPriceDailyAllInst;
+ const groups=new Map();
+ for(const row of records){
+ if(!groups.has(row.i))groups.set(row.i,[]);
+ groups.get(row.i).push(row);
+ }
+ const next=new Map();
+ const period=Number(process.env.TSE_PERIOD);
+ for(const [id,rows] of groups){
+ if(rows.length<period+1)continue;
+ const window=rows.sort((a,b)=>b.d-a.d).slice(1,period+1);
+ const resistance=Math.max(...window.map(r=>r.x));
+ const average=window.reduce((s,r)=>s+r.q,0)/period;
+ if(resistance>0&&average>0)next.set(id,{resistance,average});
+ }
+ if(next.size){levels=next;expires=Date.now()+300000}
+ }catch{console.warn("History unavailable")}
+}
+void updateLevels();
 async function send(path){
  if(!/^(board|(quote|history)\/\d{1,22})$/.test(path))return;
  const [kind,id]=path.split("/");
@@ -21,6 +46,15 @@ async function send(path){
  if(!r.ok)throw Error("source "+r.status);
  const payload=await r.json();
  if(kind==="board"){
+  void updateLevels();
+  if(levels&&Date.now()<expires&&process.env.TSE_RVOL){
+    payload.screen=payload.marketwatch.flatMap(x=>{
+      const level=levels.get(x.insCode);
+      if(!level||x.pcl<=level.resistance||x.qtj/level.average<Number(process.env.TSE_RVOL))return [];
+      return [{id:x.insCode,...level,rvol:x.qtj/level.average}];
+    });
+    payload.screenTitle=process.env.TSE_SCREEN_TITLE;
+  }
   if(!payload.marketwatch?.length)throw Error("empty");
   for(const x of payload.marketwatch)for(const k of Object.keys(x))if(!["insCode","lva","lvc","pdv","pcl","py","pf","pmn","pmx","qtj","ztt","qtc","hEven","flow","yVal","pmd","pmo"].includes(k))delete x[k];
  }

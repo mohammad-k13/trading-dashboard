@@ -106,7 +106,7 @@ export async function createOrderAction(input: OrderInput): Promise<ActionResult
   const parsed = orderSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "ورودی نامعتبر" };
   const o = parsed.data;
-  const issue=await verifyPrice(o.symbol,o.priceRial); if(issue)return {ok:false,error:issue};
+  const issue=await verifyPrice(o.symbol,o.priceRial,o); if(issue)return {ok:false,error:issue};
   const previousQty = await openQtyFor(o.mode,o.symbol,feesOf(await getSettings()));
   const risk = await evaluateOrderAction(o);
   const owner = await uid();

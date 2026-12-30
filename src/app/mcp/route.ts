@@ -14,6 +14,7 @@ const tool = {
   securitySchemes: [{ type: "oauth2", scopes: [scope] }],
 };
 const marketTools=[
+ {...tool,name:"strategy_watch",description:"Read the owner’s current TSETMC strategy matches with resistance and relative volume. No trade execution."},
  {...tool,name:"market_watch",description:"Search all TSETMC watch rows by symbol, company or ID. Paginated by turnover. Prices in rial, times Tehran HHMMSS.",inputSchema:{type:"object",properties:{query:{type:"string"},offset:{type:"integer",minimum:0},limit:{type:"integer",minimum:1,maximum:100}},additionalProperties:false}},
  ...["market_quote","market_history"].map(name=>({...tool,name,description:name==="market_quote"?"TSETMC latest trade, close, volume and state by exact Persian symbol. Rial, Tehran time.":"TSETMC last 60 daily records in rial by exact Persian symbol.",inputSchema:{type:"object",properties:{symbol:{type:"string"}},required:["symbol"],additionalProperties:false}}))
 ];
@@ -51,6 +52,13 @@ export async function POST(req: Request) {
       return reply({ tools: [tool,...marketTools] });
     case "tools/call": {
       const name=body.params?.name;
+      if(name==="strategy_watch"){
+        if(owner!==1||Object.keys(body.params.arguments??{}).length)return error(-32602,"Strategy unavailable");
+        const data=await board().catch(()=>null);
+        if(!data?.screen)return reply({isError:true,content:[{type:"text",text:"Filter history unavailable"}]});
+        const ids=new Map(data.screen.map(x=>[x.id,x]));
+        return reply({content:[{type:"text",text:JSON.stringify({received:data.received,title:data.screenTitle,matches:data.rows.filter(q=>ids.has(q.id)).map(q=>({...q,...ids.get(q.id)}))})}]});
+      }
       if(marketTools.some(t=>t.name===name)){
         const parsed=z.object({symbol:z.string().trim().min(1).max(60).optional(),query:z.string().max(100).default(""),offset:z.number().int().min(0).default(0),limit:z.number().int().min(1).max(100).default(30)}).strict().safeParse(body.params.arguments??{});
         if(!parsed.success||name!=="market_watch"&&!parsed.data.symbol)return error(-32602,"Invalid market arguments");
