@@ -3,9 +3,12 @@ import {setTimeout as pause} from "node:timers/promises";
 const endpoint="https://trading-dashboard-virid-one.vercel.app/api/market-feed";
 if(!process.env.TSE_FEED_KEY)throw Error("Missing TSE_FEED_KEY");
 const query="GetMarketWatch?market=0&industrialGroup=&"+Array.from({length:8},(_,i)=>"paperTypes%5B"+i+"%5D="+(i+1)).join("&")+"&showTraded=false&withBestLimits=true&hEven=0&RefID=0";
+let offset=0;
 async function post(body){
  const r=await fetch(endpoint,{method:"POST",redirect:"error",headers:{"Content-Type":"application/json",Authorization:"Bearer "+process.env.TSE_FEED_KEY},body:JSON.stringify(body),signal:AbortSignal.timeout(10000)});
  if(!r.ok)throw Error("relay "+r.status);
+ const serverTime=Date.parse(r.headers.get("date")??"");
+ if(Number.isFinite(serverTime))offset=serverTime-Date.now();
  return r.json();
 }
 async function send(path){
@@ -21,7 +24,7 @@ async function send(path){
   if(!payload.marketwatch?.length)throw Error("empty");
   for(const x of payload.marketwatch)for(const k of Object.keys(x))if(!["insCode","lva","lvc","pdv","pcl","py","pf","pmn","pmx","qtj","ztt","qtc","hEven","flow","yVal","pmd","pmo"].includes(k))delete x[k];
  }
- await post({path,payload,received:Date.now()});
+ await post({path,payload,received:Date.now()+offset});
  return;
  }catch(e){if(i===2)console.warn(e.message);await pause(300)}
  }
