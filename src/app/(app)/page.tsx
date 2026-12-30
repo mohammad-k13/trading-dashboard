@@ -1,3 +1,4 @@
+import {RefreshPortfolio} from "@/components/market-watch";
 import {cashRial} from "@/lib/queries";
 import {member} from "@/lib/member";
 import { Activity as ActivityIcon, CalendarDays, Gauge, LineChart, ShieldAlert, Sun, Target, Wallet } from "lucide-react";
@@ -29,6 +30,8 @@ export default async function OverviewPage() {
   const curve = await getEquityCurve(mode, s.startCapitalToman, allTrades);
 
   const now = new Date();
+  const incomplete=positions.some(p=>p.marketTime===null);
+  if(mode==="paper"&&positions.length&&!incomplete)curve.points.push({ts:now,equity:account.value});
   const dayStart = startOfTehranDay(now).getTime();
   const monthStart = startOfJalaliMonth(now).getTime();
   const todayPnl = allTrades.filter((t) => t.closedAt.getTime() >= dayStart).reduce((a, t) => a + t.pnlToman, 0);
@@ -52,6 +55,8 @@ export default async function OverviewPage() {
 
   return (
     <>
+      <RefreshPortfolio/>
+      {incomplete&&<p role="alert" className="mb-3 rounded-lg border p-3 text-warn">برای برخی نمادها قیمت بازار در دسترس نیست. ارزش کل و بازده با قیمت خرید آن‌ها تخمینی است.</p>}
       <PageHeader title="داشبورد" description={`نمای کلی حساب ${mode === "all" ? "(همه‌ی حالت‌ها)" : MODE_LABEL[mode]}`}>
         <Button asChild><Link href="/orders/new">خرید تمرینی</Link></Button>
       </PageHeader>
@@ -69,7 +74,7 @@ export default async function OverviewPage() {
               <span dir="ltr">{(value/invested*100).toLocaleString("fa-IR",{maximumFractionDigits:1})}٪</span>
             </div>)}
           </div>
-          <p className="text-xs text-muted-foreground mt-2">{invested?"سهم هر نماد از کل سهام بر اساس آخرین قیمت معامله خودت":"با اولین خرید، ترکیب سهام اینجا نمایش داده می‌شود."}</p>
+          <p className="text-xs text-muted-foreground mt-2">{invested?"سهم هر نماد از کل سهام بر اساس قیمت بازار":"با اولین خرید، ترکیب سهام اینجا نمایش داده می‌شود."}</p>
         </CardContent>
       </Card>}
       <section aria-label="شاخص‌ها" className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
@@ -82,7 +87,7 @@ export default async function OverviewPage() {
       </section>
 
       <Card className="mt-4">
-        <CardHeader><CardTitle>دارایی‌های من</CardTitle><span className="text-xs text-muted-foreground">قیمت آخرین معامله خودت، بدون اتصال به بازار • برای فروش روی نماد بزن</span></CardHeader>
+        <CardHeader><CardTitle>دارایی‌های من</CardTitle><span className="text-xs text-muted-foreground">آخرین معامله در TSETMC • برای فروش روی نماد بزن</span></CardHeader>
         <CardContent className="px-0">
           {positions.length ? (
             <div className="overflow-x-auto">
@@ -104,9 +109,9 @@ export default async function OverviewPage() {
                       <td className="px-5 py-2.5"><Link href={`/orders?open=${p.orderId}`} className="font-semibold hover:text-primary">{p.symbol}<span className="ms-2 text-xs font-normal text-primary">جزئیات و فروش</span></Link>{mode === "all" ? <Badge className="ms-2" variant={p.mode === "live" ? "loss" : "default"}>{MODE_LABEL[p.mode]}</Badge> : null}<div className="text-xs text-muted-foreground">{p.companyName}</div></td>
                       <td className="px-3 py-2.5"><Num>{p.qty.toLocaleString("fa-IR")}</Num></td>
                       <td className="px-3 py-2.5"><Num>{fmtPrice(p.entryAvgRial)}</Num></td>
-                      <td className="px-3 py-2.5"><Num>{fmtPrice(p.lastPriceRial)}</Num></td>
+                      <td className="px-3 py-2.5">{p.marketTime===null?"بدون قیمت":<><Num>{fmtPrice(p.lastPriceRial)}</Num><div className="text-xs text-muted-foreground">{String(p.marketTime).padStart(6,"0").match(/../g)?.join(":")}</div></>}</td>
                       <td className="px-3 py-2.5"><Num>{fmtPrice(p.stopRial)}</Num></td>
-                      <td className="px-3 py-2.5"><Pnl toman={p.unrealizedToman} pct={p.unrealizedPct} /></td>
+                      <td className="px-3 py-2.5">{p.marketTime===null?"—":<Pnl toman={p.unrealizedToman} pct={p.unrealizedPct} />}</td>
                       <td className="px-5 py-2.5">{p.riskToman !== null ? <Money toman={Math.max(0, p.riskToman)} /> : <Badge variant="loss">بدون حد ضرر</Badge>}</td>
                     </tr>
                   ))}

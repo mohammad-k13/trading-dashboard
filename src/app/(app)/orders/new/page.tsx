@@ -10,7 +10,7 @@ export default async function NewOrderPage() {
   const [s, symbols, tags] = await Promise.all([getSettings(), knownSymbols(), setupTagsInUse()]);
   return (
     <>
-      <PageHeader title="خرید تمرینی" description={`موجودی نقد ${Math.floor(await cashRial(s.id)/10).toLocaleString("fa-IR")} تومان • قیمت هر سهم را به ریال وارد کن. خرید با همین قیمت انجام می‌شود.`} />
+      <PageHeader title="خرید تمرینی" description={`موجودی نقد ${Math.floor(await cashRial(s.id)/10).toLocaleString("fa-IR")} تومان • قیمت آخرین معامله از TSETMC دریافت می‌شود. مبلغ هر سهم به ریال است.`} />
       <OrderForm
         defaultMode={"paper"}
         fees={feesOf(s)}

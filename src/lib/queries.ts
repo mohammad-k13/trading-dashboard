@@ -1,3 +1,4 @@
+import {board,find} from "./tse";
 import {portfolioHistory} from "./portfolio";
 import {uid} from "./member";
 import "server-only";
@@ -136,6 +137,7 @@ export type Position = {
   stopRial: number | null;
   targetRial: number | null;
   openedAt: Date;
+  marketTime:number|null;
   lastPriceRial: number;
   unrealizedToman: number;
   unrealizedPct: number;
@@ -157,17 +159,12 @@ export async function getOpenPositions(mode: ModeFilter, fees: FeeRates): Promis
     .where(and(eq(orders.owner,await uid()),modeCond(orders, mode), eq(orders.side, "buy"), inArray(orders.status, ["filled", "partially_filled"])));
   const open = rows.filter((r) => r.filledQty - r.closedQty > 0);
   if (!open.length) return [];
-  const symbols = [...new Set(open.map((r) => r.order.symbol))];
-  const last = await db.execute<{ symbol: string; price: string }>(sql`
-    select distinct on (symbol) symbol, price from (
-      select o.symbol, f.price_rial as price, f.filled_at as ts, f.id as seq from ${fills} f join ${orders} o on o.id = f.order_id
-      where o.owner=${await uid()} and (${mode} = 'all' or o.mode::text=${mode})
-    ) x where symbol in ${symbols} order by symbol, ts desc, seq desc`);
-  const lastBy = new Map([...last].map((r) => [r.symbol, Number(r.price)]));
+  const market=await board().catch(()=>null);
   return open.map(({ order, filledQty, filledValue, closedQty, firstFill }) => {
     const qty = filledQty - closedQty;
     const entry = Math.round(Number(filledValue) / filledQty);
-    const lastPrice = lastBy.get(order.symbol) ?? entry;
+    const mark=market&&find(market.rows,order.symbol);
+    const lastPrice=mark?.last||entry;
     const buy = previewOrder({ side: "buy", qty, priceRial: entry, stopRial: order.stopRial }, fees);
     const sellNet = previewOrder({ side: "sell", qty, priceRial: lastPrice }, fees).netRial;
     const pnlRial = sellNet - buy.netRial;
@@ -181,6 +178,7 @@ export async function getOpenPositions(mode: ModeFilter, fees: FeeRates): Promis
       stopRial: order.stopRial,
       targetRial: order.targetRial,
       openedAt: firstFill ? new Date(firstFill) : order.createdAt,
+      marketTime:mark?.last?mark.time||0:null,
       lastPriceRial: lastPrice,
       unrealizedToman: rialToToman(pnlRial),
       unrealizedPct: buy.netRial ? (pnlRial / buy.netRial) * 100 : 0,

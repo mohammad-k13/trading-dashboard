@@ -1,4 +1,5 @@
 "use client";
+import {useQuote} from "@/components/market-watch";
 import { AlertTriangle, CheckCircle2, ShieldX } from "lucide-react";
 import { useCallback, useEffect, useState, useTransition } from "react";
 import { toast } from "sonner";
@@ -134,7 +135,7 @@ export function OrderDrawer({ id, onClose }: { id: number | null; onClose: () =>
 
             <FillDialog open={dialog === "fill"} onOpenChange={(v) => setDialog(v ? "fill" : null)} remaining={o.qty - detail.filledQty} price={o.priceRial}
               onSubmit={(qty, price) => run(async () => { const r = await fillOrderAction({ orderId: o.id, qty, priceRial: price }); if (r.ok) setDialog(null); return r; })} pending={pending} />
-            <CloseDialog open={dialog === "close"} onOpenChange={(v) => setDialog(v ? "close" : null)} openQty={detail.openQty} stop={o.stopRial} target={o.targetRial}
+            <CloseDialog symbol={o.mode==="paper"?o.symbol:""} open={dialog === "close"} onOpenChange={(v) => setDialog(v ? "close" : null)} openQty={detail.openQty} stop={o.stopRial} target={o.targetRial}
               onSubmit={(v) => run(async () => { const r = await closeTradeAction({ orderId: o.id, ...v }); if (r.ok) setDialog(null); return r; })} pending={pending} />
           </div>
         ) : (
@@ -173,8 +174,8 @@ function FillDialog({ open, onOpenChange, remaining, price, onSubmit, pending }:
   );
 }
 
-function CloseDialog({ open, onOpenChange, openQty, stop, target, onSubmit, pending }: {
-  open: boolean; onOpenChange: (v: boolean) => void; openQty: number; stop: number | null; target: number | null; pending: boolean;
+function CloseDialog({ symbol,open, onOpenChange, openQty, stop, target, onSubmit, pending }: {
+  symbol:string;open: boolean; onOpenChange: (v: boolean) => void; openQty: number; stop: number | null; target: number | null; pending: boolean;
   onSubmit: (v: { qty: number; exitPriceRial: number; exitReason: "stop" | "target" | "manual" | "time" | "other"; followedPlan: boolean }) => void;
 }) {
   const [qty, setQty] = useState(String(openQty));
@@ -182,6 +183,8 @@ function CloseDialog({ open, onOpenChange, openQty, stop, target, onSubmit, pend
   const [reason, setReason] = useState<"stop" | "target" | "manual" | "time" | "other">("manual");
   const [followed, setFollowed] = useState(true);
   useEffect(() => { if (open) { setQty(String(openQty)); setPx(""); setReason("manual"); setFollowed(true); } }, [open, openQty]);
+  const market=useQuote(open?symbol:"");
+  useEffect(()=>{if(symbol)setPx(market?.last?String(market.last):"")},[symbol,market]);
   const q = parseNumber(qty), p = parseNumber(px);
   const valid = q !== null && p !== null && q > 0 && p > 0 && q <= openQty && Number.isInteger(q);
   return (
@@ -189,10 +192,10 @@ function CloseDialog({ open, onOpenChange, openQty, stop, target, onSubmit, pend
       <DialogContent title="بستن معامله" description={`موجودی باز: ${openQty.toLocaleString("fa-IR")} سهم`}>
         <form className="grid gap-3" onSubmit={(e) => { e.preventDefault(); if (valid) onSubmit({ qty: q, exitPriceRial: p, exitReason: reason, followedPlan: followed }); }}>
           <Field label="تعداد فروش" htmlFor="close-qty"><Input id="close-qty" inputMode="numeric" dir="ltr" className="text-end" value={qty} onChange={(e) => setQty(e.target.value)} /></Field>
-          <Field label="قیمت خروج (ریال)" htmlFor="close-price"><Input id="close-price" inputMode="numeric" dir="ltr" className="text-end" value={px} onChange={(e) => setPx(e.target.value)} autoFocus /></Field>
+          <Field label="قیمت خروج (ریال)" htmlFor="close-price"><Input readOnly={!!symbol} placeholder="دریافت قیمت TSETMC" id="close-price" inputMode="numeric" dir="ltr" className="text-end" value={px} onChange={(e) => setPx(e.target.value)} autoFocus /></Field>
           <div className="flex flex-wrap gap-2 text-xs">
-            {stop ? <Button type="button" variant="outline" size="sm" onClick={() => { setPx(String(stop)); setReason("stop"); }}>حد ضرر <Num>{fmtPrice(stop)}</Num></Button> : null}
-            {target ? <Button type="button" variant="outline" size="sm" onClick={() => { setPx(String(target)); setReason("target"); }}>حد سود <Num>{fmtPrice(target)}</Num></Button> : null}
+            {stop ? <Button type="button" variant="outline" size="sm" onClick={() => { if(!symbol)setPx(String(stop)); setReason("stop"); }}>حد ضرر <Num>{fmtPrice(stop)}</Num></Button> : null}
+            {target ? <Button type="button" variant="outline" size="sm" onClick={() => { if(!symbol)setPx(String(target)); setReason("target"); }}>حد سود <Num>{fmtPrice(target)}</Num></Button> : null}
           </div>
           <Field label="دلیل خروج" htmlFor="close-reason">
             <Select id="close-reason" value={reason} onChange={(e) => setReason(e.target.value as typeof reason)}>

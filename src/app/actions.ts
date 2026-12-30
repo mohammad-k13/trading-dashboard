@@ -15,6 +15,7 @@ import { MODE_COOKIE, type ModeFilter } from "@/lib/mode";
 import { feeRial, pctToPpm, rialToToman, roundTrip } from "@/lib/money";
 import { hashPassword, randomToken, sha256, verifyPassword } from "@/lib/password";
 import { feesOf, getAccountValue, getOrderDetail, getSettings, openQtyFor, todayRealized } from "@/lib/queries";
+import {verifyPrice} from "@/lib/tse";
 import { evaluateOrder } from "@/lib/risk";
 import { SESSION_COOKIE, SESSION_TTL_SECONDS, signSession } from "@/lib/session";
 import { fmtPrice } from "@/lib/format";
@@ -105,6 +106,7 @@ export async function createOrderAction(input: OrderInput): Promise<ActionResult
   const parsed = orderSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "ورودی نامعتبر" };
   const o = parsed.data;
+  const issue=await verifyPrice(o.symbol,o.priceRial); if(issue)return {ok:false,error:issue};
   const previousQty = await openQtyFor(o.mode,o.symbol,feesOf(await getSettings()));
   const risk = await evaluateOrderAction(o);
   const owner = await uid();
@@ -181,6 +183,9 @@ export async function fillOrderAction(input: z.input<typeof fillSchema>): Promis
   const parsed = fillSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "ورودی نامعتبر" };
   const f = parsed.data;
+  const original=await getOrderDetail(f.orderId);
+  if(!original)return {ok:false,error:"سفارش یافت نشد"};
+  const issue=await verifyPrice(original.order.symbol,f.priceRial); if(issue)return {ok:false,error:issue};
   const owner = await uid();
   return db.transaction(async (tx) => {
     const [s] = await tx.select().from(settings).where(eq(settings.id, owner)).for("update");
@@ -248,6 +253,11 @@ export async function closeTradeAction(input: z.input<typeof closeSchema>): Prom
   const parsed = closeSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "ورودی نامعتبر" };
   const c = parsed.data;
+  const original=await getOrderDetail(c.orderId);
+  if(!original)return {ok:false,error:"سفارش یافت نشد"};
+  if(original.order.mode==="paper"){
+   const issue=await verifyPrice(original.order.symbol,c.exitPriceRial); if(issue)return {ok:false,error:issue};
+  }
   const owner = await uid();
   return db.transaction(async (tx) => {
     const [s] = await tx.select().from(settings).where(eq(settings.id, owner)).for("update");

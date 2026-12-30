@@ -1,4 +1,5 @@
 "use client";
+import {MarketWatch,useQuote} from "@/components/market-watch";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { AlertTriangle, CheckCircle2, Info, ShieldCheck, ShieldX, X } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -74,6 +75,8 @@ export function OrderForm({ defaultMode, fees, limits, symbols, tagSuggestions }
   const { register, handleSubmit, setValue, formState: { errors } } = form;
   const values = useWatch({ control: form.control }) as FormValues;
 
+  const market=useQuote(values.symbol);
+  useEffect(()=>{setValue("price",market?.last?String(market.last):""); if(market)setValue("companyName",market.name)},[market,setValue]);
   const input = useMemo(() => toInput(values, tags), [values, tags]);
   const preview = useMemo(
     () => (input.qty > 0 && input.priceRial > 0 ? previewOrder({ side: input.side, qty: input.qty, priceRial: input.priceRial, stopRial: input.stopRial, targetRial: input.targetRial }, fees) : null),
@@ -117,6 +120,7 @@ export function OrderForm({ defaultMode, fees, limits, symbols, tagSuggestions }
   const isBuy = values.side === "buy";
 
   return (
+    <><MarketWatch choose={q=>{setValue("symbol",q.symbol);document.getElementById("qty")?.focus()}}/>
     <form onSubmit={submit} noValidate className="grid gap-4 lg:grid-cols-[1fr_380px]">
       <Card>
         <CardHeader><CardTitle>جزئیات سفارش</CardTitle></CardHeader>
@@ -132,7 +136,8 @@ export function OrderForm({ defaultMode, fees, limits, symbols, tagSuggestions }
             <Input id="qty" inputMode="numeric" dir="ltr" className="text-end" placeholder="۱۰۰٬۰۰۰" aria-invalid={!!errors.qty} {...register("qty")} />
           </Field>
           <Field label="قیمت (ریال)" htmlFor="price" error={errors.price?.message}>
-            <Input id="price" inputMode="numeric" dir="ltr" className="text-end" placeholder="۵٬۴۸۰" aria-invalid={!!errors.price} {...register("price")} />
+            <Input readOnly id="price" inputMode="numeric" dir="ltr" className="text-end" placeholder="در انتظار قیمت بازار" aria-invalid={!!errors.price} {...register("price")} />
+            <span className="text-xs text-muted-foreground">{market?`TSETMC · ${market.state} · ${market.date} · ${String(market.time).padStart(6,"0").match(/../g)?.join(":")}`:"نماد دقیق را از جدول انتخاب کن"}</span>
           </Field>
           {isBuy ? (
             <>
@@ -219,7 +224,7 @@ export function OrderForm({ defaultMode, fees, limits, symbols, tagSuggestions }
           {saving ? "در حال ثبت…" : verdict === "BLOCK" ? "ثبت به‌عنوان مسدود (برای سابقه)" : "خرید تمرینی"}
         </Button>
       </div>
-    </form>
+    </form></>
   );
 }
 
